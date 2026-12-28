@@ -30,3 +30,20 @@ An early 800-frame pulse preceded readiness. The later test uses active-low Star
 ## Initial commit verification, 2026-12-28
 
 Ran `make test` (6 passed), `shasum -a 256 -c tests/replay.sha256 tests/screens.sha256` (2 stored replay traces and 3 diagnostic screenshots matched), and `python3 tools/ledger.py` (both banks and stack ordering passed). These checks reused the first session's emulator outputs. Reviewed the staged file list and confirmed that the private ROMs, trace CSVs, screenshots and Saturn disc image remain excluded.
+
+## Setup generalization, 2026-12-28
+
+`tools/saturn.sh` no longer assumes a Janus or tool directory. `JANUS_ROOT` is required, and CMake and Ninja come from `PATH`. `SATURN_TOOLS` is gone. On a second Mac, `make test` passed (6 tests) under Python 3.15.3 before and after the change, and `make inventory` matched both pinned editions. Replay, diagnostic, smoke and Mednafen were not rerun there. No Janus package was found on it.
+
+Janus source identified: `cheviman/saturn-fullset`, release v0.1.0. GitHub reports the tag at d3f51c13cfe2ce6c35e57ac0b7e4f862d1e4cb05 and the macOS universal archive digest as b7b660d6653fb291ed34ff8658450a8df6fbadb5a0c16b853660a5573e3dbfe6. Both equal the pins in docs/dependencies.md. The archive has not been downloaded or run on the second Mac.
+
+## Second Mac Saturn checks, 2026-12-28
+
+Followed the README install steps. The Janus archive passed its checksum. Versions were CMake 4.3.2, Ninja 1.13.2 and Mednafen 1.32.1 on an Apple M4 Pro.
+
+- `make diagnostic` built the disc. Ledger reported 906,892 bytes static headroom in High WRAM and 1,048,576 in Low.
+- `make smoke` passed. The 950, 1100 and 1200 frame PNGs matched tests/screens.sha256 from the first machine.
+- `make mednafen` passed with 683 ticks in 24 seconds, sound off. The first machine recorded 712 and 715. The count depends on host speed.
+- `make replay` passed. Both editions matched 2,520 frames and 84 sampled checkpoints across two cold runs, and both traces matched tests/replay.sha256 from the first machine.
+
+Mednafen sound and pads, PAL, a second pad and physical hardware remain untested.

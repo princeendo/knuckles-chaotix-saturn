@@ -1,8 +1,7 @@
 #!/bin/sh
 set -eu
-T=${SATURN_TOOLS:-"$HOME/Documents/ChatGPT/saturn-development-tools"}
-J=${JANUS_ROOT:-"$PWD/../sor_collection_saturn/build/sdk-compare/janus/janus-0.1.0-macos-universal"}
-export PATH="$J/bin:$T/.venv/bin:$PATH"
+J=${JANUS_ROOT:?Set JANUS_ROOT to the absolute path of an extracted Janus package}
+export PATH="$J/bin:$PATH"
 cmake -S saturn/diagnostic -B build/saturn -G Ninja -DCMAKE_BUILD_TYPE=Release --toolchain "$J/share/janus/cmake/sh2eb-elf.cmake"
 cmake --build build/saturn
 sh2eb-elf-size -A build/saturn/probe.elf >build/saturn/sections.txt

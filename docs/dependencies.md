@@ -13,6 +13,10 @@ The shared README, sources.lock and study/stage/README.md informed the bank and 
 
 These are source checks only. Updated SDK and emulator HEADs have no runtime qualification. No in-place upgrades.
 
-Docker was unavailable for the reference project's Yaul recipe. Use the already packaged Janus 0.1.0 from d3f51c13cfe2ce6c35e57ac0b7e4f862d1e4cb05 (archive SHA-256 b7b660d6653fb291ed34ff8658450a8df6fbadb5a0c16b853660a5573e3dbfe6). See its MANIFEST.json, LICENSES.md and share/janus/licenses. GCC 14.3.0 with runtime exception, binutils 2.44, picolibc 1.8.12, MIT Janus with third-party components. Bundled Chevoz 9c0e5bd551cc is GPL-2.0-or-later and runs externally.
+Docker was unavailable for the reference project's Yaul recipe. Use the packaged Janus 0.1.0 from the [saturn-fullset v0.1.0 release](https://github.com/cheviman/saturn-fullset/releases/tag/v0.1.0), commit d3f51c13cfe2ce6c35e57ac0b7e4f862d1e4cb05 (macOS universal archive SHA-256 b7b660d6653fb291ed34ff8658450a8df6fbadb5a0c16b853660a5573e3dbfe6). See its MANIFEST.json, LICENSES.md and share/janus/licenses. GCC 14.3.0 with runtime exception, binutils 2.44, picolibc 1.8.12, MIT Janus with third-party components. Bundled Chevoz 9c0e5bd551cc is GPL-2.0-or-later and runs externally.
 
 Host only, unmodified libretro/PicoDrive dbdec263599e9aed2a845899ee7e2c32ee74ef0c with revision-pinned submodules. Review build/pico/COPYING and bundled CPU, codec and libretro notices before any reuse. Noncommercial restrictions apply. No emulator code is linked into the diagnostic. No commercial downloads.
+
+## Versions behind the recorded results
+
+Python 3.9.6, GNU Make 3.81, Apple Clang 17, CMake 4.5.2, Ninja 1.13.2, Mednafen 1.32.1 and the Janus 0.1.0 macOS universal package, on Apple Silicon.
