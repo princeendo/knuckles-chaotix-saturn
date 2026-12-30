@@ -1,0 +1,70 @@
+/* Runs the C made by tools/m68c.py from the memory saved after the players moved, up to the end of the pass, and compares
+   all 64 KiB of work RAM with the original's. Usage: m68c_check rom mid.bin ram.bin [first pass to print] */
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include "m68c.h"
+enum { RECORD = 65540 };
+struct cpu cpu;
+static u8 ram[65536], want[65536], start[65536], *image;
+u8 *work_ram = ram; const u8 *game_rom;
+static u32 lost, tell[64]; static int told; static unsigned lost_count;
+/* 32X colours read back what was written, because the game checks. Everything else reads 0: buses granted, SH-2 idle. */
+static u8 colours[512];
+u32 io_read(u32 a, int size) { return a - 0xa15200 < 512 ? size == 1 ? colours[a & 511] : get16(colours + (a & 511)) : 0; }
+void io_write(u32 a, u32 v, int size) { if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); } }
+void missing(u32 a) { lost = a; lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
+static u32 load(const u8 *r, u8 *to) { for (int i=0; i<65536; i++) to[i] = r[4+(i^1)]; return r[0] | r[1]<<8 | r[2]<<16 | (u32)r[3]<<24; }
+static u8 *file(const char *p, size_t *n) {
+    FILE *f = fopen(p,"rb"); u8 *b;
+    if (!f || fseek(f,0,SEEK_END)) { perror(p); exit(2); }
+    *n = ftell(f); rewind(f); b = malloc(*n + 1);
+    if (!b || fread(b,1,*n,f) != *n) exit(2);
+    fclose(f); return b;
+}
+static void late(int sig) { (void)sig; printf("endless loop near return address %x, a7 %x\n",(unsigned)(ram[cpu.a[7]&0xffff]<<24|ram[(cpu.a[7]+1)&0xffff]<<16|ram[(cpu.a[7]+2)&0xffff]<<8|ram[(cpu.a[7]+3)&0xffff]),cpu.a[7]); for (u32 a=cpu.a[7]; a<0xff0200; a+=2) printf("%02x%02x ",ram[a&0xffff],ram[(a+1)&0xffff]); puts(""); exit(3); }
+int main(int argc, char **argv) {
+    size_t n, m, k;
+    if (argc < 4) return 2; setvbuf(stdout,0,_IOLBF,0);
+    signal(SIGALRM,late); alarm(20);                          /* a wait for an interrupt would never end */
+    image = file(argv[1],&n); game_rom = image;
+    u8 *mid = file(argv[2],&m), *end = file(argv[3],&k);
+    u32 top = image[0]<<24 | image[1]<<16 | image[2]<<8 | image[3];
+    unsigned passes = 0, exact = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
+    static unsigned bad[65536], runs[256], kinds[256][64], same;
+    clock_t spent = 0;
+    for (size_t i=0; i+RECORD <= m; i += RECORD) {
+        size_t next = load(mid+i,start) + 1, wrong = 0;
+        if ((next+1)*RECORD > k) break;
+        load(end+next*RECORD,want);
+        memcpy(ram,start,65536);
+        memset(&cpu,0,sizeof cpu); cpu.a[7] = top;
+        unsigned before = lost_count; clock_t t = clock();
+        static const u32 calls[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c};
+        for (int c=0; c<4; c++) { cpu.a[7] = top; dispatch(calls[c]); }
+        spent += clock() - t;
+
+        for (int a=0; a<65536; a++) if (ram[a] != want[a] && !(a < (int)(top & 0xffff) && a >= (int)(top & 0xffff) - 512)) bad[a]++, wrong++;
+        /* Differences by object kind and field, for the objects alive before the pass. */
+        same += !memcmp(start+0xad00,want+0xad00,0x400);
+        for (int list=0xe02c; list<=0xe02e; list += 2) for (u32 o=get16(start+list), c=0; o && c<200; o=get16(start+o), c++) {
+            int kind = list == 0xe02c ? get16(start+o+6) >> 2 & 255 : 220 + (start[o+6] >> 2);
+            runs[kind]++;
+            for (int f=0; f<64; f++) kinds[kind][f] += ram[(o+f)&0xffff] != want[(o+f)&0xffff];
+        }
+        passes++; exact += !wrong && lost_count == before;
+        if (wrong && shown < show) { shown++; printf("pass %zu:",next-1); for (int a=0, c=0; a<65536 && c<24; a++) if (ram[a] != want[a] && a >= (int)(top & 0xffff)) printf(" %04x %02x>%02x/%02x",a,start[a],ram[a],want[a]), c++; puts(""); }
+    }
+    printf("%u passes, %u exact in all memory, %u missing (last %x), %.1f us per pass on the host\n",passes,exact,lost_count,lost,1e6*spent/CLOCKS_PER_SEC/(passes?passes:1));
+    for (int a=0, c=0; a<65536 && c<4000; a++) if (bad[a]) { int b = a; while (b<65535 && bad[b+1]) b++; printf("  %04x-%04x %u\n",a,b,bad[a]); a = b; c++; }
+    printf("%u passes left the players' memory as it was\n",same);
+    for (int k=0; k<256; k++) if (runs[k]) {
+        printf("%s %3x: %6u updates",k < 220 ? "kind" : "list 2 kind",k < 220 ? k*4 : (k-220)*4,runs[k]);
+        for (int f=0; f<64; f++) if (kinds[k][f]) printf(" +%02x:%u",f,kinds[k][f]);
+        puts("");
+    }
+    return exact != passes;
+}
