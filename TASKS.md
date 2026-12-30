@@ -4,20 +4,20 @@ Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 
 **Size:** the objects of all stages take at least 9,200 instructions of 68000 code, the bosses 2,500.
 
-**Now:** one solo stage without enemies plays on a real Saturn. **Next:** P1.
+**Now:** one solo stage without enemies plays on a real Saturn. **Next:** P2 and P3.
 
 How to read this list:
 
 - Work goes from top to bottom unless a row names something it needs. Each task ends with a check against the original, a frame time, a line in research_log.md and a commit.
 - "Exact" means equal to the original in recorded play, with pads as the only input, in Chevoz and Mednafen, NTSC and PAL.
-- Rows marked **?** rest on general knowledge of the game and not on evidence here yet. P1 settles them.
+- Rows marked **?** rest on general knowledge of the game and not on evidence here yet. They are settled when the row is started.
 - Rows marked **Owner** need a decision or a console first.
 
 ## P. Plan with facts
 
-- [ ] P1. Inventory of the whole game from the ROM. Done in docs/contents.md: stages, object lists, characters, 15 of 16 modes, code per zone, five boss starts. Still to do: the special and bonus stage layouts, the bosses of zones 0, 2 and 4 and the final boss, and the **?** marks below.
+- [x] P1. Inventory of the whole game from the ROM: docs/contents.md. The few **?** marks left are small and belong to their own rows.
 - [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1.
-- [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1.
+- [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1. Include the item that enlarges a player to fill the screen.
 - [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
 
 ## T. Two players and the tether, the heart of the game
@@ -56,10 +56,10 @@ How to read this list:
 - [ ] S3. Introduction, 5 acts, whose first is the opening stage. Then Training, 4 acts.
 - [ ] S4. Botanic Base: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
 - [ ] S5. Speed Slider: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
-- [ ] S6. Amazing Arena: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S6. Amazing Arena: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
 - [ ] S7. Techno Tower: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
 - [ ] S8. Marina Madness: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
-- [ ] S9. Final boss. **?**
+- [ ] S9. Final boss: zone 7 act 2, with its introduction. Larger than the screen, so its drawing needs a test first.
 - [ ] S10. Wrapping levels and levels larger than background memory.
 - [ ] S11. Speed: every stage at full speed at its busiest moment, with two characters and all enemies. Use the second SH-2 only if this needs it.
 
@@ -67,7 +67,7 @@ How to read this list:
 
 - [ ] X1. Drawing test for the 3D special stage on Saturn. docs/composition.md judges it realistic with VDP1. Do this early, it is the largest technical risk left.
 - [ ] X2. Special stage rules, controls, objects and rewards.
-- [ ] X3. All special stage layouts, for one and two players.
+- [ ] X3. Six special stage courses, and the same with line walls, for one and two players.
 - [ ] X4. Bonus stage. Mode 0x50 at 0x8BCC9A, seen running.
 
 ## G. Around the stages
@@ -77,7 +77,7 @@ How to read this list:
 - [ ] G3. Player select, mode 0x48. How a partner is picked **?**
 - [ ] G4. World Entrance, zone 7, with 2 object kinds. How it picks the next stage and time of day **?**
 - [ ] G5. Title cards, results, pause menu, continue and game over.
-- [ ] G6. Endings, and the credits of mode 0x28 with Metal Sonic. How many endings there are **?**
+- [ ] G6. Two endings, chosen by FFE27A, and the credits.
 - [ ] G7. Saving to the Saturn's memory, with several slots, and a full or damaged memory handled safely.
 - [ ] G8. Two player modes outside the main game, if there are any. **?**
 

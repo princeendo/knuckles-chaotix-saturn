@@ -1,6 +1,6 @@
 # What the game holds
 
-Read from the Japan/USA ROM by `make contents`, which prints every list and object kind. Part of task P1, the rest is under "Not found yet".
+Read from the Japan/USA ROM by `make contents`, which prints every list and object kind. This is the result of task P1.
 
 ## Stages
 
@@ -23,7 +23,13 @@ A list of objects is chosen by zone, act and time of day (0x884EB8, table at 0x8
 - All lists together hold 15,441 entries, 6,085 of them ring groups. Lists for two times of day repeat most of each other.
 - **Five levels per zone.** In zones 0 to 4 acts 1 to 5 have different lists. Act 0 has the same list as act 1. Act 6 has it too, or an empty list in zone 2.
 - **Start routines.** A second table at 0x8AA490, also by zone, act and time, gives each stage a routine that runs once (0x8AA45E). Zones 0, 1, 2 and 4 use it, in zones 0 and 4 with another routine at the last time of day. Zones 3 and 5 to 7 have empty ones. What they start is not read yet.
-- **Other uses.** Zone 5 act 5 is an empty red stage. Zone 6 act 5 shows a file selection picture. Zone 7 act 5 is a plain white screen with two balls.
+- **Other uses.** Zone 7 act 5 is the backdrop of the SEGA screen, title and credits, act 3 of the bonus stage, act 6 of menus. Zone 5 act 5 is an empty red stage. Zone 6 act 5 shows a file selection picture.
+
+## Special and bonus stages
+
+- **Special stage:** index in FFE01A. 0 to 5 are six courses that ask for 4, 6, 8, 10, 12 and 14 blue spheres. From 6 on the walls are lines only, and 6 to 8 match courses 0 to 2. 9 to 11 were not run. The course data is read by the SH-2 program and not located yet.
+- **Bonus stage:** mode 0x50, a fall through a round shaft past scaled blocks. It ends when the rings run out. One layout was seen, and whether there are more is open.
+- **Credits:** the byte at FFE27A picks one of two scenes at 0x886366, so there are two endings.
 
 ## Objects
 
@@ -35,9 +41,10 @@ A list of objects is chosen by zone, act and time of day (0x884EB8, table at 0x8
 
 - A second list, headed at FFE02E, has its own dispatcher at 0x8AAB82 with 28 kinds, numbered in steps of 4 in byte 6.
 - Kind 58 (0x8ACBF6) has 34 sub-types in byte 24, also in steps of 4. Its code runs from 0x8ACBF6 to about 0x8AF4E4, 10 KB.
-- **Bosses, inferred.** Five background routines test for act 5 and flags in the background state, then create kind 58 with sub-type 0C, 10, 14, 18 or 1C (sites 0x8882C2, 0x8886E0, 0x888824, 0x888994, 0x888C7A). Five main zones and five starts fit one boss each. Zone 6 from act 5 on is treated apart at 0x8AAF5A, 0x8AC9A6 and 0x8B195E.
-- **Seen running.** `EXTRA="900:ffc21c=6 901:ffc21c=6" sh tools/visit.sh zone 5 2400` forces the two flags. In zones 0, 1, 3 and 4 the picture shrinks to a frame and an introduction scene plays. In zones 1 and 3 a boss room follows. Zones 0 and 4 go back to the stage, perhaps because the players are not at the right place. Zone 2 shows "No clear" and leaves for a room with exit and save, so its rule differs.
-- Which sub-type belongs to which zone, and which are parts of a boss, is open.
+- **Boss rule.** Object 274 is the goal. In act 5 it sets bit 2 of FFC21C when the leader touches it. In zone 0 the camera must also be in the boss area, and in zones 1 to 4 bit 5 of FFC21D must be set before. Then the zone's background routine creates kind 58 with sub-type 0C, 10, 14, 18 or 1C (sites 0x8882C2, 0x8886E0, 0x888824, 0x888994, 0x888C7A).
+- **Seen running.** With the leader held at the goal, and that bit forced in zones 1 to 4, all five main zones play an introduction and then a boss scene. In zone 4 the scene is a ship's side, and no attack was seen in 45 seconds.
+- **Final boss:** zone 7 act 2, with its own introduction and a Metal Sonic larger than the screen.
+- Which sub-types are parts of a boss is open until each boss is moved over.
 
 ## Characters
 
@@ -53,13 +60,13 @@ FFDFDE picks one of 16 entries at 0x883270, 8 bytes each. Known so far:
 | 0x08 | 883712 | Title |
 | 0x10 | 884C08 | Back to mode 0 |
 | 0x18 | 884C26 | Stage, zone and act already set |
-| 0x20 | 885850 | Special stage |
+| 0x20 | 885850 | Special stage, index in FFE01A |
 | 0x28 | 885CCE | Ending credits, with Metal Sonic |
 | 0x30 | 8F6F6C | Debug stage select, with the zone names |
 | 0x38 | 88691A | Attract demo |
 | 0x40 | 88697A | Four sub-modes in FFDFE0, not identified |
 | 0x48 | 8B212A | Player select |
-| 0x50 | 8BCC9A | Bonus stage. Without rings it is "Time up" at once |
+| 0x50 | 8BCC9A | Bonus stage |
 | 0x58 | 884C18 | Stage started from the menu, zone 6 |
 | 0x60 | 8BE5E2 | Data load, the save slots |
 | 0x68 | 8BE5E8 | Training stage choice |
@@ -87,11 +94,10 @@ Modes were identified by starting them with `MODE=... sh tools/trace.sh ju tests
 
 The kinds with the most are 1C8 with 595 instructions, 224 with 397 and 234 with 320.
 
-## Not found yet
+## Left for later tasks
 
-- The boss rooms of zones 0, 2 and 4, a fight in each zone, and the final boss.
-- What the other 27 kinds of the second list are.
-- What each object kind is. Every kind was visited once in its stage, and about half show in the picture: spikes (54, 58, 5C), a crane claw (130, 138), balloons (264), a bell (268), a car enemy (E8), a spring (1D4). Read by eye. Each kind gets its name when it is moved over.
-- The sub-modes of 0x40, and the layouts of the bonus and special stages.
-- Art and palettes per zone and per character, which P3 needs.
-- Whether all lists can be reached in normal play. The ROM also names a zone "Not used".
+- Names of all object kinds. Each kind was visited once in its stage, and most show in the picture. Read by eye: spikes (54, 58, 5C, 60), a crane claw (130, 138), balloons (264), a car enemy (E8), a spring (1D4), a door (224), a sign (1C8), items that enlarge the player (A8, 134, 298). Each gets its name when it is moved over.
+- **Enlarged player.** Those items can fill the screen with one sprite. That is a worst case for VDP1 and belongs in the budget of P3.
+- The sub-modes of mode 0x40, and the course data of the special stage.
+- Art and palettes per zone and per character, for P3.
+- Whether all lists can be reached in normal play. All runs here were forced entries.
