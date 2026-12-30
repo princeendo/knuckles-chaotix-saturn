@@ -1,7 +1,9 @@
-.PHONY: test inventory replay diagnostic smoke mednafen captures slice audio bench scene song music stage crosscheck
+.PHONY: test contents inventory replay diagnostic smoke mednafen captures slice audio bench scene song music stage crosscheck
 ROMS ?= $(HOME)/Downloads/kc32x
 test:
 	python3 -m unittest discover -s tests -v
+contents: inventory
+	python3 tools/contents.py local/ju.32x
 inventory:
 	python3 tools/catalog.py "$(ROMS)"
 replay: inventory

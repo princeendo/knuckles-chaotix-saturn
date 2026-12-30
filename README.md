@@ -2,7 +2,7 @@
 
 Native SH-2 port for a stock 2 MiB Saturn, in an early state. One solo stage without enemies can be played, from the opening to the point where the partner joins. Its movement, animation, rings and sound timing match the original in replays. The stage and the movement self-test work on one physical Saturn, by the owner's report.
 
-Start with [results and compatibility](research_log.md) and [next steps](TASKS.md). Details are in [state](docs/state.md), [composition](docs/composition.md), [playable stage](docs/stage.md), [movement](docs/motion.md), [packs](docs/pack.md), [audio](docs/audio.md) and [memory](docs/memory.md).
+Start with [results and compatibility](research_log.md) and [next steps](TASKS.md). Details are in [contents](docs/contents.md), [state](docs/state.md), [composition](docs/composition.md), [playable stage](docs/stage.md), [movement](docs/motion.md), [packs](docs/pack.md), [audio](docs/audio.md) and [memory](docs/memory.md).
 
 ## Requirements
 
@@ -10,6 +10,7 @@ Start with [results and compatibility](research_log.md) and [next steps](TASKS.m
 |---|---|
 | `make test` | Python 3.9 or later, make and a C compiler. No game or firmware. |
 | `make inventory` | Your own ZIPs of the 32X game |
+| `make contents` | The inventory requirements. Counts stages and objects in the Japan/USA edition |
 | `make replay` | Both editions, Git, a C compiler, zlib and an Apple Silicon Mac. `tools/replay.sh` currently builds for that platform only. |
 | `make diagnostic` | [Janus 0.1.0](#install-janus), CMake 3.21 or later and Ninja. Tested only with the macOS universal Janus package. |
 | `make smoke` | The diagnostic requirements, `shasum` and a Saturn BIOS |

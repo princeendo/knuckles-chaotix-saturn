@@ -13,7 +13,7 @@ How to read this list:
 
 ## P. Plan with facts
 
-- [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Done when each row below has a count and an address, and the **?** marks are gone.
+- [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Stages, object lists and characters are counted, see docs/contents.md. Missing: bosses, what each kind is, 13 of 16 modes, art, and code size. Done when each row below has a count and an address, and the **?** marks are gone.
 - [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1.
 - [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1.
 - [ ] P4. Recorded inputs for the rest of the game: one route for each stage, boss and mode, reproducible in both source emulators.
@@ -37,12 +37,12 @@ How to read this list:
 - [ ] O4. Being hit, losing rings, combining rings, falling out, running out of time. **?**
 - [ ] O5. Score, bonuses, stage end and its results screen.
 - [ ] O6. Springs, platforms, conveyors, switches, doors and other shared objects.
-- [ ] O7. Enemies shared by several stages, with their animation and effects.
+- [ ] O7. The 11 object kinds used in three zones or more, of 96 in all, and enemies shared by several stages, with their animation and effects.
 - [ ] O8. Opening stage complete: from title card to results, with one or two players, exact.
 
 ## C. Characters
 
-- [ ] C1. Animation and art for every playable character. Knuckles is done. Then Mighty, Espio, Vector, Charmy, Heavy and Bomb. **?**
+- [ ] C1. Animation and art for every playable character. Knuckles is done. Then Mighty, Espio, Vector, Charmy, Heavy and Bomb.
 - [ ] C2. Their special moves. Knuckles' glide and climb are done. Then wall running, ceiling walking, air dash and flight. **?**
 - [ ] C3. Changing characters at run time, with art loaded from disc without a visible wait.
 - [ ] C4. Every pair of characters checked for memory, drawing time and tether behaviour.
@@ -51,12 +51,12 @@ How to read this list:
 
 - [ ] S1. General stage converter: any stage from the ROM into a pack, checked by picture. Today's converter handles one stage.
 - [ ] S2. Background effects: line and column scroll, water, colour cycling, and each stage's time of day.
-- [ ] S3. Training area complete. It holds the opening stage. **?**
-- [ ] S4. Botanic Base: all levels, own objects and enemies, boss. **?**
-- [ ] S5. Speed Slider, the same. **?**
-- [ ] S6. Amazing Arena, the same. **?**
-- [ ] S7. Techno Tower, the same. **?**
-- [ ] S8. Marina Madness, the same. **?**
+- [ ] S3. Introduction, 5 acts, whose first is the opening stage. Then Training, 4 acts.
+- [ ] S4. Botanic Base: 5 acts at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S5. Speed Slider: 5 acts at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S6. Amazing Arena: 5 acts at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S7. Techno Tower: 5 acts at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S8. Marina Madness: 5 acts at 4 times of day, own objects and enemies. Boss **?**
 - [ ] S9. Final boss. **?**
 - [ ] S10. Wrapping levels and levels larger than background memory.
 - [ ] S11. Speed: every stage at full speed at its busiest moment, with two characters and all enemies. Use the second SH-2 only if this needs it.
@@ -66,14 +66,14 @@ How to read this list:
 - [ ] X1. Drawing test for the 3D special stage on Saturn. docs/composition.md judges it realistic with VDP1. Do this early, it is the largest technical risk left.
 - [ ] X2. Special stage rules, controls, objects and rewards.
 - [ ] X3. All special stage layouts, for one and two players.
-- [ ] X4. Bonus stage. **?**
+- [ ] X4. Bonus stage. It exists by name, its data is not found yet.
 
 ## G. Around the stages
 
 - [ ] G1. Boot, SEGA screen, title and attract demos. The demos are also a free test: they must play out the same.
 - [ ] G2. Menus: main menu, options, controls, sound test.
 - [ ] G3. Character select and the machine that picks a partner. **?**
-- [ ] G4. World entrance, which picks the next stage and time of day. **?**
+- [ ] G4. World Entrance, zone 7, with 2 object kinds. How it picks the next stage and time of day **?**
 - [ ] G5. Title cards, results, pause menu, continue and game over.
 - [ ] G6. Endings and credits. **?**
 - [ ] G7. Saving to the Saturn's memory, with several slots, and a full or damaged memory handled safely.
