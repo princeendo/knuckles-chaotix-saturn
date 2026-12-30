@@ -17,12 +17,13 @@ A list of objects is chosen by zone, act and time of day (0x884EB8, table at 0x8
 | 6 | Introduction | 5 | 5 to 8 | 20 to 64 |
 | 7 | World Entrance | 1 | 2 | 42 |
 
-- The names come from a menu text at ROM 0x7739E, where Bonus Stage and Special Stage follow. That they are in zone order is an inference. Zone 6 is the stage the Saturn plays today, the Introduction.
+- The names come from a menu text at ROM 0x7739E, where Bonus Stage and Special Stage follow. `sh tools/visit.sh zone act` starts any stage in the traced emulator. The title cards confirm zones 0, 2, 3 and 4. Zone 1 was seen without its card and fits by order. Zones 5 and 6 both show "Isolated Island" on their cards, zone 7 is the World Entrance. Zone 6 is the stage the Saturn plays today, the Introduction.
 - Zones 0 to 4 have a list of their own for each time of day. Zones 5 to 7 use one for all four.
 - An entry has 8 bytes: x, y, kind, ring mask, ring layout.
 - All lists together hold 15,441 entries, 6,085 of them ring groups. Lists for two times of day repeat most of each other.
 - **Five levels per zone.** In zones 0 to 4 acts 1 to 5 have different lists. Act 0 has the same list as act 1. Act 6 has it too, or an empty list in zone 2.
 - **Start routines.** A second table at 0x8AA490, also by zone, act and time, gives each stage a routine that runs once (0x8AA45E). Zones 0, 1, 2 and 4 use it, in zones 0 and 4 with another routine at the last time of day. Zones 3 and 5 to 7 have empty ones. What they start is not read yet.
+- **Other uses.** Zone 5 act 5 is an empty red stage. Zone 6 act 5 shows a file selection picture. Zone 7 act 5 is a plain white screen with two balls.
 
 ## Objects
 

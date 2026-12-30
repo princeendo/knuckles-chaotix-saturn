@@ -16,7 +16,7 @@ How to read this list:
 - [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Stages, object lists and characters are counted, see docs/contents.md. Five boss starts are found in the code. Missing: the bosses in play, what each kind is, 13 of 16 modes, art, and code size. Done when each row below has a count and an address, and the **?** marks are gone.
 - [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1.
 - [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1.
-- [ ] P4. Recorded inputs for the rest of the game: one route for each stage, boss and mode, reproducible in both source emulators.
+- [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
 
 ## T. Two players and the tether, the heart of the game
 
