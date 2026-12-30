@@ -30,6 +30,13 @@ A list of objects is chosen by zone, act and time of day (0x884EB8, table at 0x8
 - **Most used:** 10C with 2,405 entries, 164 with 1,039, 220 with 404 and 178 with 339. 10C is in every zone but the last, 164 in zones 0 to 6.
 - **Shared.** 11 kinds appear in three zones or more. The rest belong to one or two zones, so most of the work is per zone.
 
+## Second object list and bosses
+
+- A second list, headed at FFE02E, has its own dispatcher at 0x8AAB82 with 28 kinds, numbered in steps of 4 in byte 6.
+- Kind 58 (0x8ACBF6) has 34 sub-types in byte 24, also in steps of 4. Its code runs from 0x8ACBF6 to about 0x8AF4E4, 10 KB.
+- **Bosses, inferred.** Five background routines test for act 5 and flags in the background state, then create kind 58 with sub-type 0C, 10, 14, 18 or 1C (sites 0x8882C2, 0x8886E0, 0x888824, 0x888994, 0x888C7A). Five main zones and five starts fit one boss each. Zone 6 from act 5 on is treated apart at 0x8AAF5A, 0x8AC9A6 and 0x8B195E.
+- Not proven by play yet. Which sub-type belongs to which zone, and which are parts of a boss, is open.
+
 ## Characters
 
 Seven names are at ROM 0x3267A: Knuckles, Mighty, Espio, Charmy, Vector, Bomb and Heavy.
@@ -46,7 +53,8 @@ FFDFDE picks one of 16 entries at 0x883270, 8 bytes each. Known so far:
 
 ## Not found yet
 
-- Where bosses are started. No placed kind is used once in the last act of each zone.
+- A recording of each boss, and the final boss.
+- What the other 27 kinds of the second list are.
 - What each object kind is. Only rings are named.
 - The other 13 modes, and the lists for the bonus and special stages.
 - Art, palettes and code size per zone and per character.
