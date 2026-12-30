@@ -1,6 +1,6 @@
 # Knuckles’ Chaotix on Sega Saturn
 
-Feasibility study for a native SH-2 port on a stock 2 MiB Saturn. One solo stage without enemies can be played, from the opening to the point where the partner joins. Its movement, animation, rings and sound timing match the original in replays. The stage and the movement self-test work on one physical Saturn, by the owner's report.
+Native SH-2 port for a stock 2 MiB Saturn, in an early state. One solo stage without enemies can be played, from the opening to the point where the partner joins. Its movement, animation, rings and sound timing match the original in replays. The stage and the movement self-test work on one physical Saturn, by the owner's report.
 
 Start with [results and compatibility](research_log.md) and [next steps](TASKS.md). Details are in [state](docs/state.md), [composition](docs/composition.md), [playable stage](docs/stage.md), [movement](docs/motion.md), [packs](docs/pack.md), [audio](docs/audio.md) and [memory](docs/memory.md).
 

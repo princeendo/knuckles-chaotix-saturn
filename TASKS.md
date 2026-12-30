@@ -1,4 +1,124 @@
-# Dependency order
+# Tasks
+
+Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
+
+**Now:** one solo stage without enemies plays on a real Saturn. **Next:** P1.
+
+How to read this list:
+
+- Work goes from top to bottom unless a row names something it needs. Each task ends with a check against the original, a frame time, a line in research_log.md and a commit.
+- "Exact" means equal to the original in recorded play, with pads as the only input, in Chevoz and Mednafen, NTSC and PAL.
+- Rows marked **?** rest on general knowledge of the game and not on evidence here yet. P1 settles them.
+- Rows marked **Owner** need a decision or a console first.
+
+## P. Plan with facts
+
+- [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Done when each row below has a count and an address, and the **?** marks are gone.
+- [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1.
+- [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1.
+- [ ] P4. Recorded inputs for the rest of the game: one route for each stage, boss and mode, reproducible in both source emulators.
+
+## T. Two players and the tether, the heart of the game
+
+- [ ] T1. Partner on screen in the opening stage: his entry scene, animation, sprites. The partner's movement and the tether's pull are already exact, see docs/motion.md.
+- [ ] T2. Draw the tether and its rings, with its stretch. The original scales it, see docs/composition.md.
+- [ ] T3. Partner played by the computer, with chasing and catching up.
+- [ ] T4. Partner on pad 2, for two players, with joining and leaving.
+- [ ] T5. Hold, throw and call back the partner, and what it costs.
+- [ ] T6. Camera, map edges and pausing for two players.
+- [ ] T7. Movement lines that no recording has reached yet: 41 of 582, listed in docs/motion.md.
+- [ ] T8. Console test: the opening stage with two pads, start to end. **Owner**
+
+## O. Objects and rules of play
+
+- [ ] O1. Object system: loading from the stage's list as the camera moves, updating, drawing, removing.
+- [ ] O2. The 5 object kinds of the opening stage besides rings. It has 13 of them.
+- [ ] O3. Item boxes and their effects, among them shrinking, growing, shield, speed, invincibility and swapping partners. **?**
+- [ ] O4. Being hit, losing rings, combining rings, falling out, running out of time. **?**
+- [ ] O5. Score, bonuses, stage end and its results screen.
+- [ ] O6. Springs, platforms, conveyors, switches, doors and other shared objects.
+- [ ] O7. Enemies shared by several stages, with their animation and effects.
+- [ ] O8. Opening stage complete: from title card to results, with one or two players, exact.
+
+## C. Characters
+
+- [ ] C1. Animation and art for every playable character. Knuckles is done. Then Mighty, Espio, Vector, Charmy, Heavy and Bomb. **?**
+- [ ] C2. Their special moves. Knuckles' glide and climb are done. Then wall running, ceiling walking, air dash and flight. **?**
+- [ ] C3. Changing characters at run time, with art loaded from disc without a visible wait.
+- [ ] C4. Every pair of characters checked for memory, drawing time and tether behaviour.
+
+## S. Stages
+
+- [ ] S1. General stage converter: any stage from the ROM into a pack, checked by picture. Today's converter handles one stage.
+- [ ] S2. Background effects: line and column scroll, water, colour cycling, and each stage's time of day.
+- [ ] S3. Training area complete. It holds the opening stage. **?**
+- [ ] S4. Botanic Base: all levels, own objects and enemies, boss. **?**
+- [ ] S5. Speed Slider, the same. **?**
+- [ ] S6. Amazing Arena, the same. **?**
+- [ ] S7. Techno Tower, the same. **?**
+- [ ] S8. Marina Madness, the same. **?**
+- [ ] S9. Final boss. **?**
+- [ ] S10. Wrapping levels and levels larger than background memory.
+- [ ] S11. Speed: every stage at full speed at its busiest moment, with two characters and all enemies. Use the second SH-2 only if this needs it.
+
+## X. Special and bonus stages
+
+- [ ] X1. Drawing test for the 3D special stage on Saturn. docs/composition.md judges it realistic with VDP1. Do this early, it is the largest technical risk left.
+- [ ] X2. Special stage rules, controls, objects and rewards.
+- [ ] X3. All special stage layouts, for one and two players.
+- [ ] X4. Bonus stage. **?**
+
+## G. Around the stages
+
+- [ ] G1. Boot, SEGA screen, title and attract demos. The demos are also a free test: they must play out the same.
+- [ ] G2. Menus: main menu, options, controls, sound test.
+- [ ] G3. Character select and the machine that picks a partner. **?**
+- [ ] G4. World entrance, which picks the next stage and time of day. **?**
+- [ ] G5. Title cards, results, pause menu, continue and game over.
+- [ ] G6. Endings and credits. **?**
+- [ ] G7. Saving to the Saturn's memory, with several slots, and a full or damaged memory handled safely.
+- [ ] G8. Two player modes outside the main game, if there are any. **?**
+
+## A. Sound
+
+- [ ] A1. Every song in its place, with its changes, fades, jingles and how it resumes afterwards. All 41 songs already play.
+- [ ] A2. Every effect in its place. All 68 already play. Decide on effects that mute a music channel in the original.
+- [ ] A3. The six effects that measure least like the original, listed in docs/audio.md.
+- [ ] A4. Sound memory per stage: song, effects and samples together. Needs P3.
+- [ ] A5. Optional: real recordings streamed from disc in place of the sampled instruments. The audio disc of `make audio` is ready to test this on a console. **Owner**
+
+## V. Versions
+
+- [ ] V1. Japan/USA and Europe: list all differences and decide which to ship. **Owner**
+- [ ] V2. PAL speed: keep the original's slower speed, or correct it. **Owner**
+- [ ] V3. Saturn extras such as button layout or widescreen are out unless the **Owner** asks.
+
+## D. Disc and shipping
+
+- [ ] D1. One disc with all stages: file order, load times, loading without silence, and no dead end when a read fails.
+- [ ] D2. Builder that makes the disc from the player's own ROM with one command. No game data is ever shared.
+- [ ] D3. Move the test discs that still use the library's reader (song, scene, audio, bench) to saturn/common/disc.c, or drop them.
+- [ ] D4. Soft reset, return to the console menu, pads pulled out during play, 3D and six button pads.
+- [ ] D5. License and credits for this repository. It has none yet. **Owner** picks.
+- [ ] D6. Documentation for players and builders, and a release.
+
+## H. On a real Saturn
+
+- [ ] H1. Numbers from the report screen of KC1-STAGE (L, R and Start): LATE, WORST and disc faults. Also console model and region, drive emulator, and whether a cartridge was in. Any next kit will do. **Owner**
+- [ ] H2. A kit after each of T8, O8, each stage, X1 and G7. Later kits should keep both pads' buttons on screen, so that one photo shows them.
+- [ ] H3. A PAL console or a console set to 50 Hz. **Owner**
+- [ ] H4. A pressed or burned disc in a real drive. A drive emulator hides seek times. **Owner**
+- [ ] H5. The whole game played through by one player and by two. **Owner**
+
+## Q. Testing and upkeep
+
+- [ ] Q1. One command that runs every check without a window and prints one summary. It takes several commands today.
+- [ ] Q2. Run `make test` on every push.
+- [ ] Q3. Random pads over each new stage, as was done for the first one.
+- [ ] Q4. MAME check for the special stage, the European edition and pictures, see docs/state.md.
+- [ ] Q5. Compare emulator timing with a console where the two emulators disagree, see docs/composition.md.
+
+## Done: feasibility, first playable stage and console test
 
 1. [x] Establish private edition fingerprints, reproducible host route, linked SH-2 diagnostic and two no-cart emulator checks.
 2. [x] Cross-check the decoded state with a second 32X source. MAME agrees on all five recordings, solo and partner play, see docs/state.md. Its BIOS files came from the owner.
