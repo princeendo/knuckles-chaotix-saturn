@@ -11,10 +11,15 @@ void io_write(u32 a, u32 v, int size);
 void missing(u32 a);                    /* a routine that was not translated */
 void dispatch(u32 a);
 
+#ifdef M68C_PAGES                       /* only the 4 KiB pages in use are in memory */
+extern const u8 *const game_page[0x180];
+static inline const u8 *rom_ptr(u32 a) { return game_page[(a - 0x880000) >> 12] + (a & 4095); }
+#else
 static inline const u8 *rom_ptr(u32 a) { return game_rom + (a < 0x900000 ? a - 0x880000 : a - 0x700000); }
+#endif
 #define IS_RAM(a) (((a) & 0xe00000) == 0xe00000)
 #define IS_ROM(a) ((a) - 0x880000 < 0x180000)
-static inline u32 R8(u32 a) { a &= 0xffffff; return IS_RAM(a) ? work_ram[a & 0xffff] : IS_ROM(a) ? *rom_ptr(a) : io_read(a, 1); }
+static inline u32 R8i(u32 a) { a &= 0xffffff; return IS_RAM(a) ? work_ram[a & 0xffff] : IS_ROM(a) ? *rom_ptr(a) : io_read(a, 1); }
 static inline u32 get16(const u8 *p) {
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
     return *(const u16 *)p;
@@ -29,11 +34,23 @@ static inline void put16(u8 *p, u32 v) {
     p[0] = v >> 8; p[1] = v;
 #endif
 }
-static inline u32 R16(u32 a) { a &= 0xffffff; return IS_RAM(a) ? get16(work_ram + (a & 0xffff)) : IS_ROM(a) ? get16(rom_ptr(a)) : io_read(a, 2); }
-static inline u32 R32(u32 a) { return R16(a) << 16 | R16(a + 2); }
-static inline void W8(u32 a, u32 v) { a &= 0xffffff; if (IS_RAM(a)) work_ram[a & 0xffff] = v; else io_write(a, v & 0xff, 1); }
-static inline void W16(u32 a, u32 v) { a &= 0xffffff; if (IS_RAM(a)) put16(work_ram + (a & 0xffff), v); else io_write(a, v & 0xffff, 2); }
-static inline void W32(u32 a, u32 v) { W16(a, v >> 16); W16(a + 2, v); }
+static inline u32 R16i(u32 a) { a &= 0xffffff; return IS_RAM(a) ? get16(work_ram + (a & 0xffff)) : IS_ROM(a) ? get16(rom_ptr(a)) : io_read(a, 2); }
+static inline u32 R32i(u32 a) { return R16i(a) << 16 | R16i(a + 2); }
+static inline void W8i(u32 a, u32 v) { a &= 0xffffff; if (IS_RAM(a)) work_ram[a & 0xffff] = v; else io_write(a, v & 0xff, 1); }
+static inline void W16i(u32 a, u32 v) { a &= 0xffffff; if (IS_RAM(a)) put16(work_ram + (a & 0xffff), v); else io_write(a, v & 0xffff, 2); }
+static inline void W32i(u32 a, u32 v) { W16i(a, v >> 16); W16i(a + 2, v); }
+/* Addresses known when compiling are resolved in place. Others go through one shared routine, which keeps the code small. */
+u32 R8f(u32 a), R16f(u32 a), R32f(u32 a);
+void W8f(u32 a, u32 v), W16f(u32 a, u32 v), W32f(u32 a, u32 v);
+#define R8(a) (__builtin_constant_p(a) ? R8i(a) : R8f(a))
+#define R16(a) (__builtin_constant_p(a) ? R16i(a) : R16f(a))
+#define R32(a) (__builtin_constant_p(a) ? R32i(a) : R32f(a))
+#define W8(a, v) (__builtin_constant_p(a) ? W8i(a,v) : W8f(a,v))
+#define W16(a, v) (__builtin_constant_p(a) ? W16i(a,v) : W16f(a,v))
+#define W32(a, v) (__builtin_constant_p(a) ? W32i(a,v) : W32f(a,v))
+#define M68C_MEMORY \
+    u32 R8f(u32 a) { return R8i(a); } u32 R16f(u32 a) { return R16i(a); } u32 R32f(u32 a) { return R32i(a); } \
+    void W8f(u32 a, u32 v) { W8i(a,v); } void W16f(u32 a, u32 v) { W16i(a,v); } void W32f(u32 a, u32 v) { W32i(a,v); }
 
 #define M8 0xffu
 #define M16 0xffffu

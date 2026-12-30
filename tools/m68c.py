@@ -2,8 +2,10 @@
 the game: build/ only, never commit it.
 
 Usage: uv run --no-project --with capstone --python 3.12 python tools/m68c.py local/ju.32x out.c 891D30 [more routine addresses]
+ONLY=file keeps the routines listed there, one address a line, and leaves the rest as stubs.
 Each routine becomes one C function. Calls push their return address, so code that drops it to skip its caller still works.
 """
+import os
 import re
 import struct
 import sys
@@ -206,9 +208,16 @@ class Routine:
         raise ValueError(i.op_str)
 
     def text(self):
-        out = [f'static void F_{self.start:x}(void) {{', '    LOCALS;', f'    goto L_{self.start:x};']
-        for a in sorted(self.code): out.append(f'L_{a:x}: {self.code[a]}')
-        return '\n'.join(out + ['done: SAVE;', '}'])
+        """Only registers the routine names are copied in, only those it changes are copied back."""
+        code = '\n'.join(f'L_{a:x}: {self.code[a]}' for a in sorted(self.code))
+        used = sorted(set(re.findall(r'cpu_([ad][0-7])', code)))
+        changed = [r for r in used if re.search(rf'cpu_{r} (?:=|\+=|-=) ', code)]
+        keep = 'fx' in code or 'ADD(' in code or 'SUB(' in code
+        save = ' '.join(f'cpu.{r[0]}[{r[1]}] = cpu_{r};' for r in changed) + (' cpu.x = fx;' if keep else '')
+        load = ' '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}];' for r in used) + (' fx = cpu.x;' if keep else '')
+        head = ('u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in used) + '; ' if used else '') + 'u32 fn = 0, fz = 0, fv = 0, fc = 0, fx' + (' = cpu.x;' if keep else ';')
+        return (f'static void F_{self.start:x}(void) {{\n    {head}\n    goto L_{self.start:x};\n' +
+                re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\ndone: {save}\n}}')
 
 
 def main():
@@ -221,15 +230,11 @@ def main():
         if a in done: continue
         done[a] = Routine(a)
         todo += done[a].calls - set(done)
-    regs = [f'{k}{n}' for k in 'da' for n in range(8)]
-    each = lambda f: ' '.join(f.format(r=r, k=r[0], n=r[1]) for r in regs)
     with open(sys.argv[2], 'w') as f:
         print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
-        print('#define LOCALS u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in regs) + ', fn = 0, fz = 0, fv = 0, fc = 0, fx = cpu.x; (void)fn; (void)fz; (void)fv; (void)fc', file=f)
-        print('#define SAVE (' + ', '.join(f'cpu.{r[0]}[{r[1]}] = cpu_{r}' for r in regs) + ', cpu.x = fx)', file=f)
-        print('#define LOAD ' + each('cpu_{r} = cpu.{k}[{n}];') + ' fx = cpu.x', file=f)
         for a in sorted(done): print(f'static void F_{a:x}(void);', file=f)
-        for a in sorted(done): print(done[a].text(), file=f)
+        only = {int(l, 16) for l in open(os.environ['ONLY'])} if 'ONLY' in os.environ else set(done)
+        for a in sorted(done): print(done[a].text() if a in only else f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
         print('void dispatch(u32 a) {\n    switch (a & 0xffffff) {', file=f)
         for a in sorted(done): print(f'    case {a:#x}: F_{a:x}(); return;', file=f)
         print('    }\n    missing(a);\n}', file=f)

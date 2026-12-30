@@ -7,7 +7,7 @@ ROOT = Path(__file__).parents[1]
 CODE = r'''
 #include <assert.h>
 #include "m68c.h"
-struct cpu cpu; static u8 ram[65536]; u8 *work_ram = ram; const u8 *game_rom;
+struct cpu cpu; M68C_MEMORY static u8 ram[65536]; u8 *work_ram = ram; const u8 *game_rom;
 u32 io_read(u32 a, int n) { (void)a; (void)n; return 7; }
 void io_write(u32 a, u32 v, int n) { (void)a; (void)v; (void)n; }
 int main(void) {

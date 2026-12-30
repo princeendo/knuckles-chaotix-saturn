@@ -1,5 +1,6 @@
 /* Runs the C made by tools/m68c.py from the memory saved after the players moved, up to the end of the pass, and compares
-   all 64 KiB of work RAM with the original's. Usage: m68c_check rom mid.bin ram.bin [first pass to print] */
+   all 64 KiB of work RAM with the original's. Usage: m68c_check rom mid.bin ram.bin [passes to print [first step count]]
+   The last three print the CRC of all memory after chosen passes, for tools/objects.py. */
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,7 +9,7 @@
 #include <unistd.h>
 #include "m68c.h"
 enum { RECORD = 65540 };
-struct cpu cpu;
+struct cpu cpu; M68C_MEMORY
 static u8 ram[65536], want[65536], start[65536], *image;
 u8 *work_ram = ram; const u8 *game_rom;
 static u32 lost, tell[64]; static int told; static unsigned lost_count;
@@ -17,6 +18,7 @@ static u8 colours[512];
 u32 io_read(u32 a, int size) { return a - 0xa15200 < 512 ? size == 1 ? colours[a & 511] : get16(colours + (a & 511)) : 0; }
 void io_write(u32 a, u32 v, int size) { if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); } }
 void missing(u32 a) { lost = a; lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
+static u32 crc32(const u8 *p, u32 n) { u32 c = ~0u; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
 static u32 load(const u8 *r, u8 *to) { for (int i=0; i<65536; i++) to[i] = r[4+(i^1)]; return r[0] | r[1]<<8 | r[2]<<16 | (u32)r[3]<<24; }
 static u8 *file(const char *p, size_t *n) {
     FILE *f = fopen(p,"rb"); u8 *b;
@@ -46,6 +48,7 @@ int main(int argc, char **argv) {
         static const u32 calls[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c};
         for (int c=0; c<4; c++) { cpu.a[7] = top; dispatch(calls[c]); }
         spent += clock() - t;
+        if (argc > 7 && i/RECORD >= (size_t)atoi(argv[5]) && (i/RECORD - atoi(argv[5])) % atoi(argv[6]) == 0 && (i/RECORD - atoi(argv[5])) / atoi(argv[6]) < (size_t)atoi(argv[7])) printf("crc %08x\n",crc32(ram,65536));
 
         for (int a=0; a<65536; a++) if (ram[a] != want[a] && !(a < (int)(top & 0xffff) && a >= (int)(top & 0xffff) - 512)) bad[a]++, wrong++;
         /* Differences by object kind and field, for the objects alive before the pass. */
