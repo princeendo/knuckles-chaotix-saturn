@@ -116,12 +116,13 @@ static void owners_write(void) {
     }
     if (fclose(out) || fclose(events)) exit(2);
 }
-/* POKE="frame:address=value ..." writes 68000 work RAM bytes before a frame. Synthetic states only. */
+/* POKE="frame:address=value first-last:address=value ..." writes 68000 work RAM bytes before a frame. Synthetic states only. */
 static void poke(void) {
-    unsigned at, a, d;
+    unsigned at, to, a, d;
     int n;
-    for (const char *p = getenv("POKE"); p && sscanf(p," %u:%x=%x%n",&at,&a,&d,&n) == 3; p += n)
-        if (at == frame) ((unsigned char *)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM))[(a&0xffff)^1] = d;
+    for (const char *p = getenv("POKE"); p && ((sscanf(p," %u-%u:%x=%x%n",&at,&to,&a,&d,&n) == 4)
+            || (sscanf(p," %u:%x=%x%n",&at,&a,&d,&n) == 3 && (to = at, 1))); p += n)
+        if (at <= frame && frame <= to) ((unsigned char *)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM))[(a&0xffff)^1] = d;
 }
 /* SONG="frame number" asks the sound driver for one song or effect before that frame, as the game's routine at 0x8F6E76 does. */
 static int request(void) {

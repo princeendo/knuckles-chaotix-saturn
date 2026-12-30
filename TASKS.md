@@ -2,6 +2,8 @@
 
 Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 
+**Size:** the objects of all stages take at least 9,200 instructions of 68000 code, the bosses 2,500.
+
 **Now:** one solo stage without enemies plays on a real Saturn. **Next:** P1.
 
 How to read this list:
@@ -13,7 +15,7 @@ How to read this list:
 
 ## P. Plan with facts
 
-- [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Stages, object lists and characters are counted, see docs/contents.md. Four boss introductions and two boss rooms were seen running. Missing: the other bosses, what each kind is, 13 of 16 modes, art, and code size. Done when each row below has a count and an address, and the **?** marks are gone.
+- [ ] P1. Inventory of the whole game from the ROM. Done in docs/contents.md: stages, object lists, characters, 15 of 16 modes, code per zone, five boss starts. Still to do: the special and bonus stage layouts, the bosses of zones 0, 2 and 4 and the final boss, and the **?** marks below.
 - [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1.
 - [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1.
 - [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
@@ -66,16 +68,16 @@ How to read this list:
 - [ ] X1. Drawing test for the 3D special stage on Saturn. docs/composition.md judges it realistic with VDP1. Do this early, it is the largest technical risk left.
 - [ ] X2. Special stage rules, controls, objects and rewards.
 - [ ] X3. All special stage layouts, for one and two players.
-- [ ] X4. Bonus stage. It exists by name, its data is not found yet.
+- [ ] X4. Bonus stage. Mode 0x50 at 0x8BCC9A, seen running.
 
 ## G. Around the stages
 
 - [ ] G1. Boot, SEGA screen, title and attract demos. The demos are also a free test: they must play out the same.
-- [ ] G2. Menus: main menu, options, controls, sound test.
-- [ ] G3. Character select and the machine that picks a partner. **?**
+- [ ] G2. Menus: title menu, options, save slots, training stage choice, sound test.
+- [ ] G3. Player select, mode 0x48. How a partner is picked **?**
 - [ ] G4. World Entrance, zone 7, with 2 object kinds. How it picks the next stage and time of day **?**
 - [ ] G5. Title cards, results, pause menu, continue and game over.
-- [ ] G6. Endings and credits. **?**
+- [ ] G6. Endings, and the credits of mode 0x28 with Metal Sonic. How many endings there are **?**
 - [ ] G7. Saving to the Saturn's memory, with several slots, and a full or damaged memory handled safely.
 - [ ] G8. Two player modes outside the main game, if there are any. **?**
 

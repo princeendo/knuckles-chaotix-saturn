@@ -49,15 +49,49 @@ FFDFDE picks one of 16 entries at 0x883270, 8 bytes each. Known so far:
 
 | Mode | Routine | What |
 |---:|---:|---|
+| 0x00 | 8833F8 | SEGA screen |
+| 0x08 | 883712 | Title |
+| 0x10 | 884C08 | Back to mode 0 |
+| 0x18 | 884C26 | Stage, zone and act already set |
 | 0x20 | 885850 | Special stage |
+| 0x28 | 885CCE | Ending credits, with Metal Sonic |
+| 0x30 | 8F6F6C | Debug stage select, with the zone names |
 | 0x38 | 88691A | Attract demo |
+| 0x40 | 88697A | Four sub-modes in FFDFE0, not identified |
+| 0x48 | 8B212A | Player select |
+| 0x50 | 8BCC9A | Bonus stage. Without rings it is "Time up" at once |
 | 0x58 | 884C18 | Stage started from the menu, zone 6 |
+| 0x60 | 8BE5E2 | Data load, the save slots |
+| 0x68 | 8BE5E8 | Training stage choice |
+| 0x70 | 8BFC5A | World Entrance |
+| 0x78 | 8832F0 | Back to mode 0 |
+
+Modes were identified by starting them with `MODE=... sh tools/trace.sh ju tests/stand.txt` and reading the pictures. 0x30 is judged by the text next to its code.
+
+## How much code
+
+`tools/codesize.py` counts the 68000 instructions that each routine can reach. These are lower bounds: six jump tables and the objects that an object creates are not followed.
+
+| Part | Kinds | Instructions |
+|---|---:|---:|
+| Used in more than one zone | 20 | 2,124 |
+| Botanic Base only | 20 | 2,067 |
+| Speed Slider only | 12 | 1,247 |
+| Amazing Arena only | 13 | 1,134 |
+| Techno Tower only | 15 | 1,685 |
+| Marina Madness only | 10 | 1,067 |
+| Training only | 5 | 284 |
+| World Entrance only | 1 | 33 |
+| All placed kinds together | 96 | 9,238 |
+| Bosses and their parts, kind 58 | 34 sub-types | 2,459 |
+
+The kinds with the most are 1C8 with 595 instructions, 224 with 397 and 234 with 320.
 
 ## Not found yet
 
 - The boss rooms of zones 0, 2 and 4, a fight in each zone, and the final boss.
 - What the other 27 kinds of the second list are.
-- What each object kind is. Only rings are named.
-- The other 13 modes, and the lists for the bonus and special stages.
-- Art, palettes and code size per zone and per character.
+- What each object kind is. Every kind was visited once in its stage, and about half show in the picture: spikes (54, 58, 5C), a crane claw (130, 138), balloons (264), a bell (268), a car enemy (E8), a spring (1D4). Read by eye. Each kind gets its name when it is moved over.
+- The sub-modes of 0x40, and the layouts of the bonus and special stages.
+- Art and palettes per zone and per character, which P3 needs.
 - Whether all lists can be reached in normal play. The ROM also names a zone "Not used".

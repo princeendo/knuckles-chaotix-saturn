@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: trace.sh ju|eu route-file output-name [frames]. Set DUMP=first,end to save work RAM at each main-loop boundary,
 # COUNT=pc to count one SH-2 instruction per picture (draw.csv),
-# MID=1 to also save it between the player update and the stage objects (mid.bin), POKE="frame:address=value" to force a synthetic state, or HIDE=mask to hide video layers.
+# MID=1 to also save it between the player update and the stage objects (mid.bin), POKE="frame:address=value" or "first-last:address=value" to force a synthetic state, or HIDE=mask to hide video layers.
 set -eu
 rev=dbdec263599e9aed2a845899ee7e2c32ee74ef0c
 edition=$1 route=$PWD/$2 dir=build/$3 frames=${4:-2520}
