@@ -36,7 +36,8 @@ A list of objects is chosen by zone, act and time of day (0x884EB8, table at 0x8
 - A second list, headed at FFE02E, has its own dispatcher at 0x8AAB82 with 28 kinds, numbered in steps of 4 in byte 6.
 - Kind 58 (0x8ACBF6) has 34 sub-types in byte 24, also in steps of 4. Its code runs from 0x8ACBF6 to about 0x8AF4E4, 10 KB.
 - **Bosses, inferred.** Five background routines test for act 5 and flags in the background state, then create kind 58 with sub-type 0C, 10, 14, 18 or 1C (sites 0x8882C2, 0x8886E0, 0x888824, 0x888994, 0x888C7A). Five main zones and five starts fit one boss each. Zone 6 from act 5 on is treated apart at 0x8AAF5A, 0x8AC9A6 and 0x8B195E.
-- Not proven by play yet. Which sub-type belongs to which zone, and which are parts of a boss, is open.
+- **Seen running.** `EXTRA="900:ffc21c=6 901:ffc21c=6" sh tools/visit.sh zone 5 2400` forces the two flags. In zones 0, 1, 3 and 4 the picture shrinks to a frame and an introduction scene plays. In zones 1 and 3 a boss room follows. Zones 0 and 4 go back to the stage, perhaps because the players are not at the right place. Zone 2 shows "No clear" and leaves for a room with exit and save, so its rule differs.
+- Which sub-type belongs to which zone, and which are parts of a boss, is open.
 
 ## Characters
 
@@ -54,7 +55,7 @@ FFDFDE picks one of 16 entries at 0x883270, 8 bytes each. Known so far:
 
 ## Not found yet
 
-- A recording of each boss, and the final boss.
+- The boss rooms of zones 0, 2 and 4, a fight in each zone, and the final boss.
 - What the other 27 kinds of the second list are.
 - What each object kind is. Only rings are named.
 - The other 13 modes, and the lists for the bonus and special stages.

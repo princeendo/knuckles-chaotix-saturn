@@ -13,7 +13,7 @@ How to read this list:
 
 ## P. Plan with facts
 
-- [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Stages, object lists and characters are counted, see docs/contents.md. Five boss starts are found in the code. Missing: the bosses in play, what each kind is, 13 of 16 modes, art, and code size. Done when each row below has a count and an address, and the **?** marks are gone.
+- [ ] P1. Inventory of the whole game from the ROM: every stage and its variants, object kinds and how often each is used, bosses, characters, game modes, art, palettes, and which 68000 routines each needs. Stages, object lists and characters are counted, see docs/contents.md. Four boss introductions and two boss rooms were seen running. Missing: the other bosses, what each kind is, 13 of 16 modes, art, and code size. Done when each row below has a count and an address, and the **?** marks are gone.
 - [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1.
 - [ ] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1.
 - [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
@@ -52,11 +52,11 @@ How to read this list:
 - [ ] S1. General stage converter: any stage from the ROM into a pack, checked by picture. Today's converter handles one stage.
 - [ ] S2. Background effects: line and column scroll, water, colour cycling, and each stage's time of day.
 - [ ] S3. Introduction, 5 acts, whose first is the opening stage. Then Training, 4 acts.
-- [ ] S4. Botanic Base: 5 levels at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S5. Speed Slider: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S4. Botanic Base: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
+- [ ] S5. Speed Slider: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
 - [ ] S6. Amazing Arena: 5 levels at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S7. Techno Tower: 5 levels at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S8. Marina Madness: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S7. Techno Tower: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
+- [ ] S8. Marina Madness: 5 levels at 4 times of day, own objects and enemies. Boss with an introduction scene.
 - [ ] S9. Final boss. **?**
 - [ ] S10. Wrapping levels and levels larger than background memory.
 - [ ] S11. Speed: every stage at full speed at its busiest moment, with two characters and all enemies. Use the second SH-2 only if this needs it.
