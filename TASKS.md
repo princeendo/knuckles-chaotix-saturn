@@ -52,11 +52,11 @@ How to read this list:
 - [ ] S1. General stage converter: any stage from the ROM into a pack, checked by picture. Today's converter handles one stage.
 - [ ] S2. Background effects: line and column scroll, water, colour cycling, and each stage's time of day.
 - [ ] S3. Introduction, 5 acts, whose first is the opening stage. Then Training, 4 acts.
-- [ ] S4. Botanic Base: 5 acts at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S5. Speed Slider: 5 acts at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S6. Amazing Arena: 5 acts at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S7. Techno Tower: 5 acts at 4 times of day, own objects and enemies. Boss **?**
-- [ ] S8. Marina Madness: 5 acts at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S4. Botanic Base: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S5. Speed Slider: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S6. Amazing Arena: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S7. Techno Tower: 5 levels at 4 times of day, own objects and enemies. Boss **?**
+- [ ] S8. Marina Madness: 5 levels at 4 times of day, own objects and enemies. Boss **?**
 - [ ] S9. Final boss. **?**
 - [ ] S10. Wrapping levels and levels larger than background memory.
 - [ ] S11. Speed: every stage at full speed at its busiest moment, with two characters and all enemies. Use the second SH-2 only if this needs it.

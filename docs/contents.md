@@ -21,10 +21,12 @@ A list of objects is chosen by zone, act and time of day (0x884EB8, table at 0x8
 - Zones 0 to 4 have a list of their own for each time of day. Zones 5 to 7 use one for all four.
 - An entry has 8 bytes: x, y, kind, ring mask, ring layout.
 - All lists together hold 15,441 entries, 6,085 of them ring groups. Lists for two times of day repeat most of each other.
+- **Five levels per zone.** In zones 0 to 4 acts 1 to 5 have different lists. Act 0 has the same list as act 1. Act 6 has it too, or an empty list in zone 2.
+- **Start routines.** A second table at 0x8AA490, also by zone, act and time, gives each stage a routine that runs once (0x8AA45E). Zones 0, 1, 2 and 4 use it, in zones 0 and 4 with another routine at the last time of day. Zones 3 and 5 to 7 have empty ones. What they start is not read yet.
 
 ## Objects
 
-- **96 kinds** besides rings are placed in stages, with 92 different routines. The routine table at 0x891D72 has 201 entries and 173 different routines. The others are most likely started by code, such as players and effects.
+- **96 kinds** besides rings are placed in stages, with 92 different routines. The routine table at 0x891D72 has 201 entries and 173 different routines. Of the 104 kinds that are not placed, 62 are created by a plain store in the code. The rest have no such store or are unused.
 - **Most used:** 10C with 2,405 entries, 164 with 1,039, 220 with 404 and 178 with 339. 10C is in every zone but the last, 164 in zones 0 to 6.
 - **Shared.** 11 kinds appear in three zones or more. The rest belong to one or two zones, so most of the work is per zone.
 
