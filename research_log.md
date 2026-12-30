@@ -1,6 +1,6 @@
 # First feasibility run
 
-**Recommendation** — proceed to state mapping. The development loop works. Gameplay fit and timing remain open.
+**Recommendation** — proceed to stage objects and the partner. One solo stage plays on a real Saturn. Measured console timing and full game fit remain open.
 
 ## Compatibility matrix
 
@@ -11,7 +11,10 @@
 | Europe, region A | Same events on the same frames | 2,520 rows matched within edition, 882 sample frames per call | build/eu-{a,b}/trace.csv |
 | Chevoz NTSC, cart none | Boot, one Start edge, continuing VBlank | Frames 950/1100/1200 showed 107/257/357 ticks and 0/1/1 presses. Marker moved once. Three repeat PNG hashes matched. | make smoke, tests/screens.sha256 |
 | Mednafen 1.32.1, cart none | Boot and advance counter | 712 then 715 ticks in separate 24-second runs with sound disabled | make mednafen, build/mednafen-*/run.log and mcs/ |
-| Physical Saturn, PAL Saturn, second pad | Pending | Untested | TASKS.md |
+| Movement slice, master SH-2 | Match decoded checkpoints exactly | 2,048 of 2,048 passes in Chevoz NTSC and Mednafen NTSC and PAL | make slice, docs/motion.md |
+| Two pads, Chevoz | Separate values | 48 and 24 as pressed. Mednafen pads untested | make slice |
+| Streamed sound during loads | No gap | None in Chevoz NTSC and Mednafen NTSC and PAL | make audio, docs/audio.md |
+| Physical Saturn | Works, one console, not measured | KC1 works (owner) | TASKS.md |
 
 ## Private inputs and replay
 
@@ -47,3 +50,199 @@ Followed the README install steps. The Janus archive passed its checksum. Versio
 - `make replay` passed. Both editions matched 2,520 frames and 84 sampled checkpoints across two cold runs, and both traces matched tests/replay.sha256 from the first machine.
 
 Mednafen sound and pads, PAL, a second pad and physical hardware remain untested.
+
+## Tasks 2 to 6, 2026-12-28
+
+Commands were `make test` (11 passed), `make captures`, `make smoke`, `make mednafen` (715 ticks), `make slice`, `make audio` and `make bench`. All passed on the second Mac after the last code change. Results are in docs/state.md, composition.md, motion.md, pack.md and audio.md.
+
+| Private artifact | SHA-256 |
+|---|---|
+| build/m-route/trace.csv, same as the untraced replay | 2379850bc7fd2ac917d2c7920226e17c61d1a3e182da1db430c6b4bb2b48e9c9 |
+| build/m-route-eu/trace.csv, same as the untraced replay | ef1d65f16f4c44b6ef584a126c36355321da68e144992aa3c2c93089949feafc |
+| build/m-duo/trace.csv | 0869c8ab98a788a0f4e937a47157d0d30cc09a50ed5d6e90dfe7cd0e1cb79e86 |
+| build/m-swap/trace.csv | 23ef692ba32d19e7e2176abf777e39101e83137ef412de2d61dccf2d6d790e81 |
+| build/m-encounter/trace.csv | 26816b2364b6d5bc77ed0a90e95c08c9daa4b5793a046e7856538ba30eeb8d8d |
+| build/m-special/trace.csv | 8df79d50e5b66281a873e03aa54467630b6ceb69a428a9fa09ec85dcc4a6b15b |
+| build/tables-ju.bin | 2704f3dee457a904e63d534c020b31c2a1c2d20178a45868daac7c81c1818b0e |
+| build/slice/SLICE.PAK | 5854bd44b53b7d9625355aeeb00ddfb0cb3f09032d535f1310076244c94e26b9 |
+| build/slice-ntsc/slice.iso | 54ce0c6f9a5e35a6edee24dd5c86ec3f61173dc9216dcefc90d5c1d8a10f7565 |
+| build/slice-pal/slice.iso | 0e2d887e294d0ec3d0efa3aecb8a1682d4d2983e096e786834c68a05336b0879 |
+| build/audio-ntsc/audio.iso | 653cd4f9dde8bf018c46d9124b4063d64fed97eea8090e06ffbb81651c0218ec |
+| build/audio-pal/audio.iso | 8c788c1a6ec7a4e26def9a7b98687370a9f2087185c6407baf75129adbc79269 |
+
+Failures met on the way:
+
+- The solo replay first failed at pass 0 on the SH-2. The digest included the hidden object in slot 1. It is now zero in solo play, on both sides.
+- The first power-on partner route disagreed in 389 passes, all in one flag. The pause check clears it and the port did not. Fixed, now 2,524 of 2,524.
+- The first pack test damaged a padding byte, which the checksum rightly ignores.
+- Mednafen writes an empty recording with sound off. The audio check uses SDL's dummy output instead.
+- The first phase check counted windows that straddled two tones. It now drops the edge window at both ends, and was tested against cut and silenced recordings.
+
+Uncertain: hardware timing, real drive seeks, Mednafen pads, the uncovered movement lines, and every state decoded from one emulator only.
+
+## Task 8, 2026-12-28
+
+`make scene` passed in Chevoz NTSC and in Mednafen NTSC and PAL. Mednafen gave drawing times only. Its picture was not compared. Results are in docs/composition.md.
+
+| Private artifact | SHA-256 |
+|---|---|
+| build/s-route-2000/scene.state | 765d95c9df1965f5ad4dfa3ea2ace37c0d9e28cd4ad90703b7758f3c163e82df |
+| build/s-encounter-3300/scene.state | a9b6be294b3b50d7c6a6a5e4ec8570990e576b3a2841e35172091d5650442e32 |
+| build/s-encounter-7000/scene.state | 369ed8b8a9b7f795f258c1c27416e8f089cdcf234d0b9b9234dc25b1e2bd9261 |
+| build/s-demo-3200/scene.state | b5532935bc033cad139568aa0e20f60e9894a73fa9bf4e883874b4458641b66b |
+| build/s-demo-7200/scene.state | 42ffb9668ed0b8f1e9e0fbe3636cdedfa74b0f0d555e384816bc7c962944ca8d |
+
+Failures met on the way:
+
+- Sprite colors were first offset wrongly. Groups 0 to 15 get the palette offset, not the decompressed ones.
+- The first Saturn picture had the right layout but too linear Genesis colors. The table in tools/scene.py now holds the host emulator's eight levels, and the comparison is exact in five-bit color.
+- Dropping one cell read from the VDP2 pattern gave 99 missing reads in 99 frames and 27,338 wrong pixels, so the bandwidth check can fail.
+- tools/capture.c briefly wrote scene.rgb at frame 0 when no scene was asked for. Fixed.
+
+Uncertain: hardware VDP2 and VDP1 timing, the special stage, stages outside the captures, and Genesis color levels, which come from one emulator.
+
+## Task 7 comparison, 2026-12-28
+
+The owner asked for one song both ways before choosing, and found the SCSP version terrible, very electronic. This section records that rejected version B, whose code is gone. `make song` passed in Chevoz and Mednafen, NTSC only, with no stream underrun. Results are in docs/audio.md. The separate parts came from `PARTS=1`, `2` and `200000` with `SOUND=1322,4022 sh tools/trace.sh ju tests/idle.txt a-part-N 4022`, and were compared with a scratch script that is not in the repository.
+
+| Private artifact | SHA-256 |
+|---|---|
+| build/a-song/sound.pcm | 3104ddc1b19dfcbbba15d8488de5ee801b5973a7490538bb1768c1e0c9b4cb16 |
+| build/a-song/sound.csv | 9fa297b497a56b76e3e6c48d047b3586a4ba4e1f9d9acbde8a8cf5bd35e6dfbe |
+
+Failures met on the way:
+
+- The first chip log started with the song and missed the instruments set earlier. It now starts at power-on.
+- The PSG was 10 dB too loud and the drums 5 dB too quiet until the part levels were measured.
+- The notes seemed to drift by 60 ms in 40 seconds. The host recording was the fast one.
+
+Uncertain: how close it sounds, real SCSP behavior, PAL, songs other than this one, and sound effects over music.
+
+## Sampled instruments and all songs, 2026-12-28
+
+The owner would accept Saturn-generated music if sequenced differently. Version C samples the instruments. `make song` passed in Chevoz and Mednafen, NTSC only. `python3 tools/music.py` recorded all 41 songs. Results are in docs/audio.md.
+
+| Private artifact | SHA-256 |
+|---|---|
+| build/song/SONG.PAK | 57c4a5af53d6892a92b94e50e32ec03e382fb59be829f3a900bca6f1e40bf4c0 |
+| build/song-ntsc/song.iso | e33a26ad800420213a894cb088a8fcf169b71f1242c5e21a26ef6aa1b810238b |
+| build/music/songs.csv | a24dfd3aafaec5e0b3745d9392f89eab34bc49ff22569ae3d13bb73103795548 |
+
+Four loops were compared with the game playing on, by band spectrum for 20 seconds after the jump. The game's own next pass is the yardstick.
+
+| Song | Loop against game | Game against its own next pass |
+|---|---:|---:|
+| 01 | 0.820 | 0.809 |
+| 02 | 0.849 | 0.841 |
+| 1c | 0.769 | 0.725 |
+| 22 | 0.586 | 0.633 |
+
+Failures met on the way:
+
+- Version B was 12 dB too loud above 10 kHz. Its first comparison listed bands above 10 kHz as too bright, but it was still sent for listening without a fix.
+- The first loop search wanted exact repeats and found none. The tempo makes notes land one frame early or late.
+- The second counted a status byte written every frame (Z80 1BF7) as a drum, and ignored pitch, so a repeated rhythm could pass as a loop.
+
+Uncertain: how C and the loops sound, songs whose instruments do not fit sound RAM, PAL and real hardware.
+
+## Sound effects, 2026-12-28
+
+`python3 tools/music.py effects` recorded 68 effects. build/effects/effects.csv is 8774224b0fba65f80a2661232a3f86fc161f92514cb2650cbd0b9e2f1fcf878b. The first run failed because six jobs rebuilt the capture tool at once. The script now builds it with one job first.
+
+## All songs with looped samples, 2026-12-28
+
+The owner chose version C. tools/bank.py now fits all 41 songs, and `bank.py --chevoz` passed on all of them. `bank.py --pal 07 13 21` passed in Mednafen before the treble correction. The full Mednafen NTSC run was still going when this was written. Results are in docs/audio.md.
+
+| Private artifact | SHA-256 |
+|---|---|
+| build/song/SONG.PAK | b2d3a11073a0c936bfb2494ecc9194e101f98c3b533f342d0270a77c8ea53fb1 |
+| build/music/songs.csv | ca781190a232c0a41dcb866d3c49d70c4d2d946b8a453c07c5e340fe4713a902 |
+
+SCSP decay rates were measured with a test tone at rates 1 to 26. Both emulators agree within 5% from rate 7 up. They fall 7% slower than the published table, which tools/bank.py corrects.
+
+Failures met on the way:
+
+- 64 KB of samples at 0x30000 were overwritten in Chevoz. The boot sound leaves a program in the SCSP's DSP that writes an echo buffer. The player now clears the DSP. Mednafen and hardware were not checked for this separately.
+- Drum sample 0 was taken for "no drum", so some songs had no kick. The song logs, loop points and effects list were made again. Six songs were cut differently, no effect changed.
+- PSG tones were 5 dB too quiet and PSG noise 7 dB too loud, also in the version C the owner heard.
+- The owner found the first looped version less bright than the original. It measured -1.3 dB at 4 to 10 kHz and -2.7 dB above. The SCSP's interpolation was the cause. Compensating brought this to +0.4 and -0.8 dB. The recording of original song 01 sent with it was also 2.3 dB louder, which exaggerated the difference.
+
+Uncertain: how the corrected version sounds, and real hardware.
+
+## Sound effects on Saturn, 2026-12-28
+
+The owner approved the brighter songs. `bank.py --effects --chevoz` and `bank.py --chevoz` passed. Results are in docs/audio.md.
+
+Comparing single effects showed faults in the instrument sampler that also changed the songs the owner had approved:
+
+- Instruments with the fastest attacks were silent, because the emulated chip had not run since the pitch was set. This hit 47% of FM note time in song 0e, 61% in 10, 14% in 0f and 3% in 28.
+- Instruments with several carriers were sampled at full volume, where the chip clips. They were distorted and too quiet.
+- The brightest instruments got the lowest sample rate, 4 kHz, not the highest.
+- A long attack with a fast decay needed more volume than the SCSP has, and was cut.
+- A quick restart of a slow-attack note began from silence. The original goes on from its present loudness.
+
+After these fixes the FM level was set again. Over all songs the lowest correlation rose from 0.886 to 0.914. Part of that comes from aligning recordings to 10 ms and not 50.
+
+Uncertain: how the corrected songs and the effects sound, and real hardware.
+
+## All songs in Mednafen, 2026-12-28
+
+`tools/bank.py` played all 41 songs in Mednafen NTSC in one run of about 40 minutes. All passed. The lowest correlation is 0.889. Worst player time is 347 us, 336 in Chevoz. `bank.py --pal 07 13 21` passed as well.
+
+## Playable stage, 2026-12-28
+
+`uv run --no-project --with numpy --python 3.12 python tools/stage.py` passed in Chevoz NTSC and Mednafen NTSC and PAL on five recordings. A second run with `--chevoz` added the sound checks. Results and limits are in docs/stage.md. `make test` ran 21 tests.
+
+| Artifact | SHA-256 |
+|---|---|
+| build/Playable stage 2/stage.iso, private | 56755156368c0507496858a29666d21d875a9ece689d6c09fb5e89aa9b6b20ed |
+| build/stage/media/STAGE.PAK, private | 325997e1dfdf3742fa5a52329d18ddf77450bf845964365ef7542a21aa471c1c |
+| tests/moves.txt | f9a6bc0340e209eb927310733721280ab5a3b29c764e77885cce850b788f935f |
+| tests/climb.txt | 2463d678ce07e58ba425daf743599217b2d9b702aa33519259b5a8419ed30605 |
+| tests/wall.txt | 2a95d5a4e9156a911c6c8f8c46cb1435c5067a66b967d07481eea4f9b900bc3c |
+
+Failures met on the way:
+
+- In the first version sent to the owner, a second press of jump in the air did nothing, and Knuckles was drawn with the wrong frame's planes while scrolling. Still pictures could not show the second fault. A picture taken in motion now checks it.
+- Sprite lists started late in vertical blank were cut off by the buffer swap at its end. They now start after it.
+- Hundredths of a second are not frames times 100 / 60 rounded down. The original uses a table.
+- The disc stopped while loading when the picture table outgrew its buffer. Load failures now reach the result that the checks read.
+- The recorder now also logs the 68000's sound requests. The five recordings were made again with identical work RAM.
+
+Uncertain: how it plays and sounds to the owner, and real hardware.
+
+## Second 32X source and effects in Mednafen, 2026-12-28
+
+The owner supplied the 32X BIOS files. Their SHA-1 values equal the ones MAME lists. They are copied to local/mame/32x and stay private. `python3 tools/mame.py` passed on five recordings with MAME 0.289, see docs/state.md.
+
+`bank.py --effects` and `bank.py --effects --pal` both passed. Mednafen plays 1.6 dB quieter than the recordings overall, so effects are judged against the middle one.
+
+Failures met on the way:
+
+- MAME crashed three times out of three on tests/moves.txt, in its own resampler (audio_resampler_lofi). Its other resampler works. tools/mame.py sets it in a private configuration.
+- One pass differed at frame 3788. The cause was the recorder, which took the wide clear of RAM at a scene change for the marker byte.
+- tools/motion.c differs in one pass of tests/climb.txt in both emulators, because it does not know pausing. The stage checker does, and is exact there.
+
+Uncertain: the parts listed as not checked in docs/state.md, and real hardware.
+
+## First console test kit, 2026-12-30
+
+`build/hardware-kc1` holds the playable stage (KC1-STAGE) and the movement slice (KC1-CHECK), built by tools/disc.py for region `any` and converted to MODE1/2352 with tools/disc/iso_to_bin.py of sor_collection_saturn, which was only read. SHA-256: stage.bin df75fbe7…, slice.bin 679aa1c1….
+
+Lessons taken from that project's console runs:
+
+- Its first kit failed on the library's read of several sectors. saturn/common/disc.c is a reduced copy of the reader that then worked. It replaces the library's in the stage and the slice, not in the song, audio, scene and bench discs.
+- A character read in a slot that the VDP2 manual forbids moved a layer by 8 dots. This stage reads names at T0 and T1 and characters at T4 and T5, which is allowed.
+- Its leftover sprite line came from erasing in vertical blank. This stage erases during display.
+
+A failed load now shows a report instead of a black screen. L, R and Start show the same report during play. Both were seen in Chevoz, the first with a directory entry past the end of the disc.
+
+tools/mednafen.py now runs without a window. With one it stalls while the Mac's screen is locked, which failed the first run of these checks. The older disc failed the same way.
+
+Uncertain: everything on a console. The new reader has only run in emulators here.
+
+**Owner's report, 2026-12-30:** KC1-CHECK works on their Saturn, and both pads respond. So the disc boots and loads there. Not reported: the numbers on the screen, console model, region and drive emulator.
+
+**Owner's report on KC1-STAGE, 2026-12-30:** it works from start to end. Sound, pause screen, clock and rings are as expected, and it runs well. The return to the start at x 3152 is by design. Not reported: LATE, WORST and the disc fault counts from the report screen, so console timing is judged by eye only.
+
+**Audio disc, 2026-12-30:** it now shows its step and readings on screen, for a console run some day. The owner chose not to run it now, unless leaving it could cause a big problem later. It should not: the music player is a separate module, streaming during loads works in the emulators, and the owner's other collection streams music on the same console.

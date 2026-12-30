@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.21)
+project(bench LANGUAGES C CXX ASM)
+find_package(Janus 0.1 REQUIRED)
+set(AREAS JTUBKAEL CACHE STRING "IP.BIN area codes")
+saturn_add_disc(bench SOURCES main.c IP_TITLE "KC COMPOSITION BENCH" IP_AREAS ${AREAS})
+target_compile_options(bench PRIVATE -O2)

@@ -4,13 +4,18 @@ import struct
 import sys
 from pathlib import Path
 
-def check(root):
+def high_ram(root):
+    """High work RAM from the autosave, as little-endian host words."""
     data = gzip.open(next((root/'mcs').glob('*.mca'))).read()
-    symbols = Path('build/saturn/symbols.txt').read_text()
-    addr = int(re.search(r'^(\w+) b _ticks$', symbols, re.M)[1], 16)
     # Mednafen 1.32.1 stores Saturn RAM as little-endian host words.
-    offset = data.index(b'WorkRAMH\x00\x00\x10\x00') + 12 + addr - 0x06000000
-    hi, lo = struct.unpack_from('<HH', data, offset)
+    start = data.index(b'WorkRAMH\x00\x00\x10\x00') + 12
+    return data[start:start + 0x100000]
+
+def symbol(name, table):
+    return int(re.search(rf'^(\w+) \w _{name}$', Path(table).read_text(), re.M)[1], 16) - 0x06000000
+
+def check(root):
+    hi, lo = struct.unpack_from('<HH', high_ram(root), symbol('ticks', 'build/saturn/symbols.txt'))
     ticks = hi * 65536 + lo
     if not 0 < ticks < 2000 or 'Cart: None' not in (root/'run.log').read_text():
         raise ValueError('check boot time, cartridge and state layout')

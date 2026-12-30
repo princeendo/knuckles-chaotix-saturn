@@ -1,0 +1,853 @@
+diff --git a/cpu/cz80/cz80macro.h b/cpu/cz80/cz80macro.h
+index b789b427..820de1c7 100644
+--- a/cpu/cz80/cz80macro.h
++++ b/cpu/cz80/cz80macro.h
+@@ -66,10 +66,13 @@
+ 	unsigned short a = A; \
+ 	unsigned char d = D; \
+ 	uptr v = z80_write_map[a >> Z80_MEM_SHIFT]; \
++	TRACE('w', 4, zRealPC, a, d, 1); \
++	trace_z80 = 1; \
+ 	if (map_flag_set(v)) \
+ 		((z80_write_f *)(map_to_function(v)))(a, d); \
+ 	else \
+ 		*(unsigned char *)((v << 1) + a) = d; \
++	trace_z80 = 0; \
+ }
+ #else
+ #define WRITE_MEM8(A, D)	CPU->Write_Byte(A, D);
+@@ -94,6 +97,7 @@
+ 		zIFF1 = zIFF2 = 0;					\
+ 		IntVect = CPU->Interrupt_Callback(CPU->IRQLine);	\
+ 									\
++		TRACE('i', 4, zRealPC, 0, IntVect, 0);			\
+ 		PUSH_16(zRealPC)					\
+ 									\
+ 		if (zIM == 2)						\
+diff --git a/pico/32x/32x.c b/pico/32x/32x.c
+index a02f5523..dc808a16 100644
+--- a/pico/32x/32x.c
++++ b/pico/32x/32x.c
+@@ -12,11 +12,15 @@
+ 
+ struct Pico32x Pico32x;
+ SH2 sh2s[2];
++void (*trace_hook)(int kind, int cpu, unsigned pc, unsigned a, unsigned d, int size);
++int trace_z80;
++int trace_kill; // PVD_KILL_* layer mask
+ 
+ #define SH2_IDLE_STATES (SH2_STATE_CPOLL|SH2_STATE_VPOLL|SH2_STATE_RPOLL|SH2_STATE_SLEEP)
+ 
+ static int REGPARM(2) sh2_irq_cb(SH2 *sh2, int level)
+ {
++  TRACE('i', 1 + sh2->is_slave, sh2->ppc, 0, level, 0);
+   if (sh2->pending_irl > sh2->pending_int_irq) {
+     elprintf_sh2(sh2, EL_32X, "ack/irl %d @ %08x",
+       level, sh2_pc(sh2));
+diff --git a/pico/32x/memory.c b/pico/32x/memory.c
+index d3a5456a..e4b7daf6 100644
+--- a/pico/32x/memory.c
++++ b/pico/32x/memory.c
+@@ -1962,6 +1962,7 @@ u32 REGPARM(2) p32x_sh2_read32(u32 a, SH2 *sh2)
+ 
+ void REGPARM(3) p32x_sh2_write8(u32 a, u32 d, SH2 *sh2)
+ {
++  TRACE('w', 1 + sh2->is_slave, sh2->ppc, a, d, 1);
+   const void **sh2_wmap = sh2->write8_tab;
+   sh2_write_handler *wh;
+ 
+@@ -1971,6 +1972,7 @@ void REGPARM(3) p32x_sh2_write8(u32 a, u32 d, SH2 *sh2)
+ 
+ void REGPARM(3) p32x_sh2_write16(u32 a, u32 d, SH2 *sh2)
+ {
++  TRACE('w', 1 + sh2->is_slave, sh2->ppc, a, d, 2);
+   const void **sh2_wmap = sh2->write16_tab;
+   sh2_write_handler *wh;
+ 
+@@ -1980,6 +1982,7 @@ void REGPARM(3) p32x_sh2_write16(u32 a, u32 d, SH2 *sh2)
+ 
+ void REGPARM(3) p32x_sh2_write32(u32 a, u32 d, SH2 *sh2)
+ {
++  TRACE('w', 1 + sh2->is_slave, sh2->ppc, a, d, 4);
+   const void **sh2_wmap = sh2->write32_tab;
+   sh2_write_handler *wh;
+ 
+diff --git a/pico/memory.h b/pico/memory.h
+index 9b4abe73..e617a2c2 100644
+--- a/pico/memory.h
++++ b/pico/memory.h
+@@ -69,6 +69,8 @@ void m68k_map_unmap(u32 start_addr, u32 end_addr);
+ u32 name(u32 a)                                 \
+ {                                               \
+   uptr v;                                       \
++  if ((a & 0xf00000) == 0x900000 || (a & 0xffffe0) == 0xa10000) \
++    TRACE('r', trace_z80 ? 3 : 0, trace_z80 ? 0 : SekPc, a & 0xffffff, 0, 1); \
+   a &= 0x00ffffff;                              \
+   v = map[a >> M68K_MEM_SHIFT];                 \
+   if (map_flag_set(v))                          \
+@@ -81,6 +83,8 @@ u32 name(u32 a)                                 \
+ u32 name(u32 a)                                 \
+ {                                               \
+   uptr v;                                       \
++  if ((a & 0xf00000) == 0x900000 || (a & 0xffffe0) == 0xa10000) \
++    TRACE('r', trace_z80 ? 3 : 0, trace_z80 ? 0 : SekPc, a & 0xffffff, 0, 2); \
+   a &= 0x00fffffe;                              \
+   v = map[a >> M68K_MEM_SHIFT];                 \
+   if (map_flag_set(v))                          \
+@@ -93,6 +97,8 @@ u32 name(u32 a)                                 \
+ u32 name(u32 a)                                 \
+ {                                               \
+   uptr v, vs;                                   \
++  if ((a & 0xf00000) == 0x900000 || (a & 0xffffe0) == 0xa10000) \
++    TRACE('r', trace_z80 ? 3 : 0, trace_z80 ? 0 : SekPc, a & 0xffffff, 0, 4); \
+   u32 d;                                        \
+   a &= 0x00fffffe;                              \
+   v = map[a >> M68K_MEM_SHIFT];                 \
+@@ -112,6 +118,7 @@ u32 name(u32 a)                                 \
+ void name(u32 a, u8 d)                          \
+ {                                               \
+   uptr v;                                       \
++  TRACE('w', trace_z80 ? 3 : 0, trace_z80 ? 0 : SekPc, a & 0xffffff, d, 1); \
+   a &= 0x00ffffff;                              \
+   v = map[a >> M68K_MEM_SHIFT];                 \
+   if (map_flag_set(v))                          \
+@@ -124,6 +131,7 @@ void name(u32 a, u8 d)                          \
+ void name(u32 a, u16 d)                         \
+ {                                               \
+   uptr v;                                       \
++  TRACE('w', trace_z80 ? 3 : 0, trace_z80 ? 0 : SekPc, a & 0xffffff, d, 2); \
+   a &= 0x00fffffe;                              \
+   v = map[a >> M68K_MEM_SHIFT];                 \
+   if (map_flag_set(v))                          \
+@@ -136,6 +144,7 @@ void name(u32 a, u16 d)                         \
+ void name(u32 a, u32 d)                         \
+ {                                               \
+   uptr v, vs;                                   \
++  TRACE('w', trace_z80 ? 3 : 0, trace_z80 ? 0 : SekPc, a & 0xffffff, d, 4); \
+   a &= 0x00fffffe;                              \
+   v = map[a >> M68K_MEM_SHIFT];                 \
+   if (map_flag_set(v)) {                        \
+diff --git a/pico/pico.c b/pico/pico.c
+index 5cde7108..4ac6adba 100644
+--- a/pico/pico.c
++++ b/pico/pico.c
+@@ -1,340 +1,341 @@
+-/*
+- * PicoDrive
+- * (c) Copyright Dave, 2004
+- * (C) notaz, 2006-2010
+- * (C) irixxxx, 2020-2024
+- *
+- * This work is licensed under the terms of MAME license.
+- * See COPYING file in the top-level directory.
+- */
+-
+-#include "pico_int.h"
+-#include "sound/ym2612.h"
+-#include "sound/vgm.h"
+-
+-struct Pico Pico;
+-struct PicoMem PicoMem;
+-PicoInterface PicoIn;
+-
+-void (*PicoResetHook)(void) = NULL;
+-void (*PicoLineHook)(void) = NULL;
+-
+-// to be called once on emu init
+-void PicoInit(void)
+-{
+-  // Blank space for state:
+-  memset(&Pico,0,sizeof(Pico));
+-  memset(&PicoMem,0,sizeof(PicoMem));
+-  memset(&PicoIn.pad,0,sizeof(PicoIn.pad));
+-  memset(&PicoIn.padInt,0,sizeof(PicoIn.padInt));
+-
+-  Pico.est.Pico = &Pico;
+-  Pico.est.PicoMem_vram = PicoMem.vram;
+-  Pico.est.PicoMem_cram = PicoMem.cram;
+-  Pico.est.PicoOpt = &PicoIn.opt;
+-
+-  // Init CPUs:
+-  SekInit();
+-  z80_init(); // init even if we aren't going to use it
+-
+-  PicoInitMCD();
+-  PicoSVPInit();
+-  Pico32xInit();
+-  PsndInit();
+-
+-  PicoVideoInit();
+-  PicoDrawInit();
+-  PicoDraw2Init();
+-}
+-
+-// to be called once on emu exit
+-void PicoExit(void)
+-{
+-  PicoCartUnload();
+-  if (PicoIn.AHW & PAHW_MCD)
+-    PicoExitMCD();
+-  if (PicoIn.AHW & PAHW_VGM)
+-    vgm_finish();
+-  z80_exit();
+-  PsndExit();
+-  PicoCloseTape();
+-
+-  free(Pico.sv.data);
+-  Pico.sv.data = NULL;
+-  Pico.sv.start = Pico.sv.end = 0;
+-  pevt_dump();
+-}
+-
+-void PicoPower(void)
+-{
+-  Pico.m.frame_count = 0;
+-  Pico.t.m68c_cnt = Pico.t.m68c_aim = 0;
+-
+-  // clear all memory of the emulated machine
+-  memset(&PicoMem,0,sizeof(PicoMem));
+-
+-  memset(&Pico.video,0,sizeof(Pico.video));
+-  memset(&Pico.m,0,sizeof(Pico.m));
+-  memset(&Pico.t,0,sizeof(Pico.t));
+-
+-  // my MD1 VA6 console has this in IO
+-  PicoMem.ioports[1] = PicoMem.ioports[2] = PicoMem.ioports[3] = 0xff;
+-
+-  Pico.video.hint_irq = (PicoIn.AHW & PAHW_PICO ? 5 : 4);
+-
+-  if (PicoIn.AHW & PAHW_MCD)
+-    PicoPowerMCD();
+-
+-  if (PicoIn.opt & POPT_EN_32X)
+-    PicoPower32x();
+-
+-  PicoReset();
+-
+-  // powerup default VDP register values from TMSS BIOS
+-  Pico.video.reg[0] = Pico.video.reg[1] = 0x04;
+-  Pico.video.reg[0xc] = 0x81;
+-  Pico.video.reg[0xf] = 0x02;
+-  SATaddr = 0x0000;
+-  SATmask = ~0x3ff;
+-}
+-
+-PICO_INTERNAL void PicoDetectRegion(void)
+-{
+-  int support=0, hw=0, i;
+-  unsigned char pal=0;
+-  char *pr = (char *)(Pico.rom + 0x1f0);
+-
+-  if (PicoIn.regionOverride)
+-  {
+-    support = PicoIn.regionOverride;
+-  }
+-  else if (strcmp(pr, "EUROPE") == 0 || strcmp(pr, "Europe") == 0)
+-  {
+-    // Unusual cartridge region 'code'
+-    support|=8;
+-  }
+-  else
+-  {
+-    // Read cartridge region data:
+-    unsigned short *rd = (unsigned short *)pr;
+-    int region = (rd[0] << 16) | rd[1];
+-
+-    for (i = 0; i < 4; i++)
+-    {
+-      int c;
+-
+-      c = region >> (i<<3);
+-      c &= 0xff;
+-      if (c <= ' ') continue;
+-
+-           if (c=='J')  support|=1;
+-      else if (c=='U')  support|=4;
+-      else if (c=='E')  support|=8;
+-      else if (c=='j') {support|=1; break; }
+-      else if (c=='u') {support|=4; break; }
+-      else if (c=='e') {support|=8; break; }
+-      else
+-      {
+-        // New style code:
+-        char s[2]={0,0};
+-        s[0]=(char)c;
+-        support|=strtol(s,NULL,16);
+-      }
+-    }
+-  }
+-
+-  // auto detection order override
+-  if (PicoIn.autoRgnOrder) {
+-         if (((PicoIn.autoRgnOrder>>0)&0xf) & support) support = (PicoIn.autoRgnOrder>>0)&0xf;
+-    else if (((PicoIn.autoRgnOrder>>4)&0xf) & support) support = (PicoIn.autoRgnOrder>>4)&0xf;
+-    else if (((PicoIn.autoRgnOrder>>8)&0xf) & support) support = (PicoIn.autoRgnOrder>>8)&0xf;
+-  }
+-
+-  // Try to pick the best hardware value for English/50hz:
+-       if (support&8) { hw=0xc0; pal=1; } // Europe
+-  else if (support&4)   hw=0x80;          // USA
+-  else if (support&2) { hw=0x40; pal=1; } // Japan PAL
+-  else if (support&1)   hw=0x00;          // Japan NTSC
+-  else hw=0x80; // USA
+-
+-  if (!(PicoIn.AHW & PAHW_MCD)) hw |= 0x20; // No disk attached
+-
+-  Pico.m.hardware=(unsigned char)hw; 
+-  Pico.m.pal=pal;
+-}
+-
+-int PicoReset(void)
+-{
+-#if defined(CPU_CMP_R) || defined(CPU_CMP_W) || defined(DRC_CMP)
+-  PicoIn.opt |= POPT_DIS_VDP_FIFO|POPT_DIS_IDLE_DET;
+-#endif
+-
+-  /* must call now, so that banking is reset, and correct vectors get fetched */
+-  if (PicoResetHook)
+-    PicoResetHook();
+-
+-  memset(&PicoIn.padInt, 0, sizeof(PicoIn.padInt));
+-
+-  z80_reset();
+-  if (PicoIn.AHW & PAHW_SMS) {
+-    PicoResetMS();
+-    return 0;
+-  }
+-
+-  SekReset();
+-  // ..but do not reset SekCycle* to not desync with addons
+-
+-  // s68k doesn't have the TAS quirk, so we just globally set normal TAS handler in MCD mode (used by Batman games).
+-  SekSetRealTAS(PicoIn.AHW & PAHW_MCD);
+-
+-  Pico.m.z80_bank68k = 0;
+-  Pico.m.z80_reset = 1;
+-
+-  PicoDetectRegion();
+-
+-  PicoVideoReset();
+-
+-  PsndReset(); // pal must be known here
+-
+-  // create an empty "dma" to cause 68k exec start at random frame location
+-  Pico.t.m68c_line_start = Pico.t.m68c_aim;
+-  PicoVideoFIFOWrite(rand() & 0x1fff, 0, 0, PVS_CPURD);
+-
+-  SekFinishIdleDet();
+-
+-  if (PicoIn.opt & POPT_EN_32X)
+-    PicoReset32x();
+-
+-  if (PicoIn.AHW & PAHW_VGM)
+-    vgm_reset();
+-  if (PicoIn.AHW & PAHW_MCD) {
+-    PicoResetMCD();
+-    return 0;
+-  }
+-
+-  // reinit, so that checksum checks pass
+-  if (!(PicoIn.opt & POPT_DIS_IDLE_DET))
+-    SekInitIdleDet();
+-
+-  // reset sram state; enable sram access by default if it doesn't overlap with ROM
+-  Pico.m.sram_reg = 0;
+-  if ((Pico.sv.flags & SRF_EEPROM) || Pico.romsize <= Pico.sv.start)
+-    Pico.m.sram_reg |= SRR_MAPPED;
+-
+-  if (Pico.sv.flags & SRF_ENABLED)
+-    elprintf(EL_STATUS, "sram: %06x - %06x; eeprom: %i", Pico.sv.start, Pico.sv.end,
+-      !!(Pico.sv.flags & SRF_EEPROM));
+-
+-  return 0;
+-}
+-
+-// flush config changes before emu loop starts
+-void PicoLoopPrepare(void)
+-{
+-  if (PicoIn.regionOverride)
+-    // force setting possibly changed..
+-    Pico.m.pal = (PicoIn.regionOverride == 2 || PicoIn.regionOverride == 8) ? 1 : 0;
+-
+-  if (Pico.m.pal) {
+-    Pico.t.vcnt_wrap = 0x103;
+-    Pico.t.vcnt_adj = 57;
+-  }
+-  else {
+-    Pico.t.vcnt_wrap = 0xEB;
+-    Pico.t.vcnt_adj = 6;
+-  }
+-
+-  Pico.t.m68c_line_start = Pico.t.m68c_aim; // for VDP slot calculation
+-  PicoVideoFIFOMode(Pico.video.reg[1]&0x40, Pico.video.reg[12]&1);
+-
+-  Pico.m.dirtyPal = 1;
+-  rendstatus_old = -1;
+-
+-  if (PicoIn.AHW & PAHW_MCD)
+-    PicoMCDPrepare();
+-  if (PicoIn.AHW & PAHW_32X)
+-    Pico32xPrepare();
+-  if (PicoIn.AHW & PAHW_SMS)
+-    PicoPrepareMS();
+-}
+-
+-#include "pico_cmn.c"
+-
+-/* sync z80 to 68k */
+-PICO_INTERNAL void PicoSyncZ80(unsigned int m68k_cycles_done)
+-{
+-  int m68k_cnt;
+-  int cnt;
+-
+-  m68k_cnt = m68k_cycles_done - Pico.t.m68c_frame_start;
+-  Pico.t.z80c_aim = cycles_68k_to_z80(m68k_cnt);
+-  cnt = Pico.t.z80c_aim - Pico.t.z80c_cnt;
+-
+-  pprof_start(z80);
+-
+-  elprintf(EL_BUSREQ, "z80 sync %i (%u|%u -> %u|%u)", cnt,
+-    Pico.t.z80c_cnt, Pico.t.z80c_cnt * 15 / 7 / 488,
+-    Pico.t.z80c_aim, Pico.t.z80c_aim * 15 / 7 / 488);
+-
+-  if (cnt > 0)
+-    Pico.t.z80c_cnt += z80_run(cnt);
+-
+-  pprof_end(z80);
+-}
+-
+-
+-void PicoFrame(void)
+-{
+-  pprof_start(frame);
+-
+-  Pico.m.frame_count++;
+-
+-  if (PicoIn.AHW & PAHW_VGM) {
+-    vgm_frame();
+-    goto end;
+-  }
+-
+-  if (PicoIn.AHW & PAHW_SMS) {
+-    PicoFrameMS();
+-    goto end;
+-  }
+-
+-  if (PicoIn.AHW & PAHW_32X) {
+-    PicoFrame32x(); // also does MCD+32X
+-    goto end;
+-  }
+-
+-  if (PicoIn.AHW & PAHW_MCD) {
+-    PicoFrameMCD();
+-    goto end;
+-  }
+-
+-  PicoFrameStart();
+-  PicoFrameHints();
+-
+-end:
+-  pprof_end(frame);
+-}
+-
+-void PicoFrameDrawOnly(void)
+-{
+-  if (!(PicoIn.AHW & PAHW_SMS)) {
+-    PicoFrameStart();
+-    PicoDrawSync(Pico.m.pal?239:223, 0, 0);
+-  } else {
+-    PicoFrameDrawOnlyMS();
+-  }
+-}
+-
+-void PicoGetInternal(pint_t which, pint_ret_t *r)
+-{
+-  switch (which)
+-  {
+-    case PI_ROM:         r->vptr = Pico.rom; break;
+-    case PI_ISPAL:       r->vint = Pico.m.pal; break;
+-    case PI_IS40_CELL:   r->vint = Pico.video.reg[12]&1; break;
+-    case PI_IS240_LINES: r->vint = Pico.m.pal && (Pico.video.reg[1]&8); break;
+-  }
+-}
+-
+-// vim:ts=2:sw=2:expandtab
++/*
++ * PicoDrive
++ * (c) Copyright Dave, 2004
++ * (C) notaz, 2006-2010
++ * (C) irixxxx, 2020-2024
++ *
++ * This work is licensed under the terms of MAME license.
++ * See COPYING file in the top-level directory.
++ */
++
++#include "pico_int.h"
++#include "sound/ym2612.h"
++#include "sound/vgm.h"
++
++struct Pico Pico;
++struct PicoMem PicoMem;
++PicoInterface PicoIn;
++
++void (*PicoResetHook)(void) = NULL;
++void (*PicoLineHook)(void) = NULL;
++
++// to be called once on emu init
++void PicoInit(void)
++{
++  // Blank space for state:
++  memset(&Pico,0,sizeof(Pico));
++  memset(&PicoMem,0,sizeof(PicoMem));
++  memset(&PicoIn.pad,0,sizeof(PicoIn.pad));
++  memset(&PicoIn.padInt,0,sizeof(PicoIn.padInt));
++
++  Pico.est.Pico = &Pico;
++  Pico.est.PicoMem_vram = PicoMem.vram;
++  Pico.est.PicoMem_cram = PicoMem.cram;
++  Pico.est.PicoOpt = &PicoIn.opt;
++
++  // Init CPUs:
++  SekInit();
++  z80_init(); // init even if we aren't going to use it
++
++  PicoInitMCD();
++  PicoSVPInit();
++  Pico32xInit();
++  PsndInit();
++
++  PicoVideoInit();
++  PicoDrawInit();
++  PicoDraw2Init();
++}
++
++// to be called once on emu exit
++void PicoExit(void)
++{
++  PicoCartUnload();
++  if (PicoIn.AHW & PAHW_MCD)
++    PicoExitMCD();
++  if (PicoIn.AHW & PAHW_VGM)
++    vgm_finish();
++  z80_exit();
++  PsndExit();
++  PicoCloseTape();
++
++  free(Pico.sv.data);
++  Pico.sv.data = NULL;
++  Pico.sv.start = Pico.sv.end = 0;
++  pevt_dump();
++}
++
++void PicoPower(void)
++{
++  Pico.m.frame_count = 0;
++  Pico.t.m68c_cnt = Pico.t.m68c_aim = 0;
++
++  // clear all memory of the emulated machine
++  memset(&PicoMem,0,sizeof(PicoMem));
++
++  memset(&Pico.video,0,sizeof(Pico.video));
++  memset(&Pico.m,0,sizeof(Pico.m));
++  memset(&Pico.t,0,sizeof(Pico.t));
++
++  // my MD1 VA6 console has this in IO
++  PicoMem.ioports[1] = PicoMem.ioports[2] = PicoMem.ioports[3] = 0xff;
++
++  Pico.video.hint_irq = (PicoIn.AHW & PAHW_PICO ? 5 : 4);
++
++  if (PicoIn.AHW & PAHW_MCD)
++    PicoPowerMCD();
++
++  if (PicoIn.opt & POPT_EN_32X)
++    PicoPower32x();
++
++  PicoReset();
++
++  // powerup default VDP register values from TMSS BIOS
++  Pico.video.reg[0] = Pico.video.reg[1] = 0x04;
++  Pico.video.reg[0xc] = 0x81;
++  Pico.video.reg[0xf] = 0x02;
++  SATaddr = 0x0000;
++  SATmask = ~0x3ff;
++}
++
++PICO_INTERNAL void PicoDetectRegion(void)
++{
++  int support=0, hw=0, i;
++  unsigned char pal=0;
++  char *pr = (char *)(Pico.rom + 0x1f0);
++
++  if (PicoIn.regionOverride)
++  {
++    support = PicoIn.regionOverride;
++  }
++  else if (strcmp(pr, "EUROPE") == 0 || strcmp(pr, "Europe") == 0)
++  {
++    // Unusual cartridge region 'code'
++    support|=8;
++  }
++  else
++  {
++    // Read cartridge region data:
++    unsigned short *rd = (unsigned short *)pr;
++    int region = (rd[0] << 16) | rd[1];
++
++    for (i = 0; i < 4; i++)
++    {
++      int c;
++
++      c = region >> (i<<3);
++      c &= 0xff;
++      if (c <= ' ') continue;
++
++           if (c=='J')  support|=1;
++      else if (c=='U')  support|=4;
++      else if (c=='E')  support|=8;
++      else if (c=='j') {support|=1; break; }
++      else if (c=='u') {support|=4; break; }
++      else if (c=='e') {support|=8; break; }
++      else
++      {
++        // New style code:
++        char s[2]={0,0};
++        s[0]=(char)c;
++        support|=strtol(s,NULL,16);
++      }
++    }
++  }
++
++  // auto detection order override
++  if (PicoIn.autoRgnOrder) {
++         if (((PicoIn.autoRgnOrder>>0)&0xf) & support) support = (PicoIn.autoRgnOrder>>0)&0xf;
++    else if (((PicoIn.autoRgnOrder>>4)&0xf) & support) support = (PicoIn.autoRgnOrder>>4)&0xf;
++    else if (((PicoIn.autoRgnOrder>>8)&0xf) & support) support = (PicoIn.autoRgnOrder>>8)&0xf;
++  }
++
++  // Try to pick the best hardware value for English/50hz:
++       if (support&8) { hw=0xc0; pal=1; } // Europe
++  else if (support&4)   hw=0x80;          // USA
++  else if (support&2) { hw=0x40; pal=1; } // Japan PAL
++  else if (support&1)   hw=0x00;          // Japan NTSC
++  else hw=0x80; // USA
++
++  if (!(PicoIn.AHW & PAHW_MCD)) hw |= 0x20; // No disk attached
++
++  Pico.m.hardware=(unsigned char)hw; 
++  Pico.m.pal=pal;
++}
++
++int PicoReset(void)
++{
++#if defined(CPU_CMP_R) || defined(CPU_CMP_W) || defined(DRC_CMP)
++  PicoIn.opt |= POPT_DIS_VDP_FIFO|POPT_DIS_IDLE_DET;
++#endif
++
++  /* must call now, so that banking is reset, and correct vectors get fetched */
++  if (PicoResetHook)
++    PicoResetHook();
++
++  memset(&PicoIn.padInt, 0, sizeof(PicoIn.padInt));
++
++  z80_reset();
++  if (PicoIn.AHW & PAHW_SMS) {
++    PicoResetMS();
++    return 0;
++  }
++
++  SekReset();
++  // ..but do not reset SekCycle* to not desync with addons
++
++  // s68k doesn't have the TAS quirk, so we just globally set normal TAS handler in MCD mode (used by Batman games).
++  SekSetRealTAS(PicoIn.AHW & PAHW_MCD);
++
++  Pico.m.z80_bank68k = 0;
++  Pico.m.z80_reset = 1;
++
++  PicoDetectRegion();
++
++  PicoVideoReset();
++
++  PsndReset(); // pal must be known here
++
++  // create an empty "dma" to cause 68k exec start at random frame location
++  Pico.t.m68c_line_start = Pico.t.m68c_aim;
++  PicoVideoFIFOWrite(rand() & 0x1fff, 0, 0, PVS_CPURD);
++
++  SekFinishIdleDet();
++
++  if (PicoIn.opt & POPT_EN_32X)
++    PicoReset32x();
++
++  if (PicoIn.AHW & PAHW_VGM)
++    vgm_reset();
++  if (PicoIn.AHW & PAHW_MCD) {
++    PicoResetMCD();
++    return 0;
++  }
++
++  // reinit, so that checksum checks pass
++  if (!(PicoIn.opt & POPT_DIS_IDLE_DET))
++    SekInitIdleDet();
++
++  // reset sram state; enable sram access by default if it doesn't overlap with ROM
++  Pico.m.sram_reg = 0;
++  if ((Pico.sv.flags & SRF_EEPROM) || Pico.romsize <= Pico.sv.start)
++    Pico.m.sram_reg |= SRR_MAPPED;
++
++  if (Pico.sv.flags & SRF_ENABLED)
++    elprintf(EL_STATUS, "sram: %06x - %06x; eeprom: %i", Pico.sv.start, Pico.sv.end,
++      !!(Pico.sv.flags & SRF_EEPROM));
++
++  return 0;
++}
++
++// flush config changes before emu loop starts
++void PicoLoopPrepare(void)
++{
++  if (PicoIn.regionOverride)
++    // force setting possibly changed..
++    Pico.m.pal = (PicoIn.regionOverride == 2 || PicoIn.regionOverride == 8) ? 1 : 0;
++
++  if (Pico.m.pal) {
++    Pico.t.vcnt_wrap = 0x103;
++    Pico.t.vcnt_adj = 57;
++  }
++  else {
++    Pico.t.vcnt_wrap = 0xEB;
++    Pico.t.vcnt_adj = 6;
++  }
++
++  Pico.t.m68c_line_start = Pico.t.m68c_aim; // for VDP slot calculation
++  PicoVideoFIFOMode(Pico.video.reg[1]&0x40, Pico.video.reg[12]&1);
++
++  Pico.m.dirtyPal = 1;
++  rendstatus_old = -1;
++
++  if (PicoIn.AHW & PAHW_MCD)
++    PicoMCDPrepare();
++  if (PicoIn.AHW & PAHW_32X)
++    Pico32xPrepare();
++  if (PicoIn.AHW & PAHW_SMS)
++    PicoPrepareMS();
++}
++
++#include "pico_cmn.c"
++
++/* sync z80 to 68k */
++PICO_INTERNAL void PicoSyncZ80(unsigned int m68k_cycles_done)
++{
++  int m68k_cnt;
++  int cnt;
++
++  m68k_cnt = m68k_cycles_done - Pico.t.m68c_frame_start;
++  Pico.t.z80c_aim = cycles_68k_to_z80(m68k_cnt);
++  cnt = Pico.t.z80c_aim - Pico.t.z80c_cnt;
++
++  pprof_start(z80);
++
++  elprintf(EL_BUSREQ, "z80 sync %i (%u|%u -> %u|%u)", cnt,
++    Pico.t.z80c_cnt, Pico.t.z80c_cnt * 15 / 7 / 488,
++    Pico.t.z80c_aim, Pico.t.z80c_aim * 15 / 7 / 488);
++
++  if (cnt > 0)
++    Pico.t.z80c_cnt += z80_run(cnt);
++
++  pprof_end(z80);
++}
++
++
++void PicoFrame(void)
++{
++  pprof_start(frame);
++
++  Pico.m.frame_count++;
++  if (trace_kill) Pico.video.debug_p = trace_kill;
++
++  if (PicoIn.AHW & PAHW_VGM) {
++    vgm_frame();
++    goto end;
++  }
++
++  if (PicoIn.AHW & PAHW_SMS) {
++    PicoFrameMS();
++    goto end;
++  }
++
++  if (PicoIn.AHW & PAHW_32X) {
++    PicoFrame32x(); // also does MCD+32X
++    goto end;
++  }
++
++  if (PicoIn.AHW & PAHW_MCD) {
++    PicoFrameMCD();
++    goto end;
++  }
++
++  PicoFrameStart();
++  PicoFrameHints();
++
++end:
++  pprof_end(frame);
++}
++
++void PicoFrameDrawOnly(void)
++{
++  if (!(PicoIn.AHW & PAHW_SMS)) {
++    PicoFrameStart();
++    PicoDrawSync(Pico.m.pal?239:223, 0, 0);
++  } else {
++    PicoFrameDrawOnlyMS();
++  }
++}
++
++void PicoGetInternal(pint_t which, pint_ret_t *r)
++{
++  switch (which)
++  {
++    case PI_ROM:         r->vptr = Pico.rom; break;
++    case PI_ISPAL:       r->vint = Pico.m.pal; break;
++    case PI_IS40_CELL:   r->vint = Pico.video.reg[12]&1; break;
++    case PI_IS240_LINES: r->vint = Pico.m.pal && (Pico.video.reg[1]&8); break;
++  }
++}
++
++// vim:ts=2:sw=2:expandtab
+diff --git a/pico/pico_port.h b/pico/pico_port.h
+index bbee5769..f8229be5 100644
+--- a/pico/pico_port.h
++++ b/pico/pico_port.h
+@@ -88,4 +88,8 @@
+ #define MULQ32(n,d)    MULQ(n,d,32)
+ #define DIVQ32(n,d)    DIVQ(n,d,32)
+ 
++// Host tracing hook. kind: w bus write, i interrupt accepted, d VDP DMA.
++extern void (*trace_hook)(int kind, int cpu, unsigned pc, unsigned a, unsigned d, int size);
++extern int trace_z80, trace_kill;
++#define TRACE(...) do { if (trace_hook) trace_hook(__VA_ARGS__); } while (0)
+ #endif // PICO_PORT_INCLUDED
+diff --git a/pico/sek.c b/pico/sek.c
+index c894a7ca..02e47aa3 100644
+--- a/pico/sek.c
++++ b/pico/sek.c
+@@ -29,6 +29,7 @@ static int do_ack(int level)
+ {
+   struct PicoVideo *pv = &Pico.video;
+ 
++  TRACE('i', 0, SekPc, 0, level, 0);
+   elprintf(EL_INTS, "%cack: @ %06x [%u], p=%02x",
+     level == 6 ? 'v' : 'h', SekPc, SekCyclesDone(), pv->pending_ints);
+   // the VDP doesn't look at the 68k level
+diff --git a/pico/videoport.c b/pico/videoport.c
+index e217f1ab..6073d35b 100644
+--- a/pico/videoport.c
++++ b/pico/videoport.c
+@@ -807,6 +807,8 @@ static NOINLINE void CommandDma(void)
+   source |= pvid->reg[0x17] << 16;
+ 
+   method=pvid->reg[0x17]>>6;
++  if (method < 2)
++    TRACE('d', 0, SekPc, source << 1, pvid->type << 16 | pvid->addr, len);
+   if (method < 2)
+     DmaSlow(len, source << 1); // 68000 to VDP
+   else if (method == 3)
