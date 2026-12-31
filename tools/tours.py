@@ -4,7 +4,8 @@
 Usage: python3 tools/tours.py [name ...]    needs local/ju.32x, make replay, and build/m68c_check (docs/porting.md)
 
 Stages and boss fights are reached by forced entries, not by play. In a boss fight the players are first held at the
-boss's start object. Results are printed, recordings stay in build/ (about 13 GB for all)."""
+boss's start object. Results are printed, recordings stay in build/ (about 13 GB for all).
+SCENE=frame also saves the picture and state of that frame, for tools/engine.py --still."""
 import os
 import re
 import subprocess
@@ -27,7 +28,7 @@ def entry(zone, act):
 def record(name, route, first, end, poke):
     env = dict(os.environ, MODE='884c26', MID='1', VIDEO='1', DUMP=f'{first},{end}', POKE=' '.join(poke))
     subprocess.run(['sh', 'tools/trace.sh', 'ju', route, name, str(end)], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
-    for f in UNUSED: (ROOT / 'build' / name / f).unlink(missing_ok=True)
+    for f in set(UNUSED) - ({'events.csv'} if 'SCENE' in os.environ else set()): (ROOT / 'build' / name / f).unlink(missing_ok=True)
 
 
 def hold(players, x, y, first, last):

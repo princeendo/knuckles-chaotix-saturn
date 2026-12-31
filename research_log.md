@@ -297,3 +297,17 @@ All hardware accesses of the translated code in 40 recordings come from about 25
 **Score display and the rest of the display list, 2026-12-30 (E3, second part):** the three lines of the display are small scripts at SDRAM 0x6000680 (offset, then a picture of art group 19 or a number with its digits and style). picture.c has the same scripts. The still at pass 600 of `duo` now differs in 86 of 71,680 pixels, all in the tether. Commands 6, 10 and 14 (moving a stored sprite, filled shapes, storing a sprite) are written from the SH-2 code but no still has compared them. How a stored sprite ends (0x6002C0A) is not understood. Sprites take 1.5 ms a pass now, worst pass 14.8 ms, 340 passes in 340 fields, Chevoz NTSC only.
 
 **Disk space, 2026-12-30:** build/ had grown to 43 GB. Deleted, all of it can be made again: the MAME recordings of acts and bosses (`python3 tools/mame.py tour`), the single frames `g-*` (tools/stage.py makes them), two attract mode captures and old Mednafen folders. build/ is 28 GB now. The PicoDrive recordings of `make tours` stay, they are needed after each change of the translated code.
+
+**Art loaded while playing, and stills in five places, 2026-12-30 (E3, third part):** character pictures (art groups 0 to 15) wait unpacked in low work RAM and are copied to one of 24 slots in VDP1 memory at first use. `duo` needs 52 copies in 340 passes, act 1 of zone 1 needs 114 in 396, none was refused. Stills with `python3 tools/engine.py NAME FIRST --still FRAME`, recordings with `SCENE=FRAME python3 tools/tours.py NAME`:
+
+| Recording | Frame | Pixels that differ, of 71,680 |
+|---|---:|---:|
+| m-duo | 1500 | 86 |
+| act-11 | 1700 | 273 |
+| act-31 | 1700 | 0 |
+| act-51 | 1700 | 155 |
+| boss-40 | 2000 | 314 |
+
+The entries above say the tether's art is a frame newer than its list. That is wrong for these stills: the art (group 29) does not change, it is drawn at 80 percent and VDP1 picks other source pixels. In boss-40 most of the difference is "RINGS 0" blinking at another moment. Two faults were found by these stills: an empty Genesis dot shows colour 0 of the 32X, not the Genesis backdrop, and the hundredths of the clock come from a table that is not quite even.
+
+With the picture, `duo` runs 340 passes in 340 fields and act-31 400 in 400, in Chevoz and Mednafen NTSC. Mednafen: game 8.9 and 8.0 ms, sprites 1.5 and 1.1, planes 0.15, worst pass 12.7 and 12.3 ms. The video transfers leave vertical blank in 5 and 20 passes. In act-11 one pass takes 79 ms (pass 538), the original also stalls there, for 4 frames. PAL with the picture and a console were not tried. Chevoz only for the stills.

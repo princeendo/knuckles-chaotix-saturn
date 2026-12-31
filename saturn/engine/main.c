@@ -10,13 +10,13 @@ enum { EVERY = 16 };                                /* passes between two compar
 struct pass { uint8_t pad[2], late, unused; uint32_t ram, cells; };
 extern const uint8_t start_ram[65536], start_cells[65536];
 extern const struct pass passes[];
-extern const uint32_t pass_count, hold, texture_bytes;
+extern const uint32_t pass_count, hold, texture_bytes, loaded_bytes;
 extern const struct layout layout;
 extern const struct art arts[];
 extern const uint8_t textures[];
 extern const uint16_t start_colours[64], start_scroll[64], start_mars[256];
 struct result {
-    uint32_t magic, pal, done, count, wrong_ram, wrong_cells, lost, lost_count, worst_us, worst_at, players_us, objects_us, part_us[GAME_PARTS], draw_us, planes_us, unfinished, outside, fields, unknown, no_art;
+    uint32_t magic, pal, done, count, wrong_ram, wrong_cells, lost, lost_count, worst_us, worst_at, players_us, objects_us, part_us[GAME_PARTS], draw_us, planes_us, unfinished, outside, fields, unknown, no_art, loads;
 } volatile result __attribute__((aligned(16)));
 
 uint32_t part_us[GAME_PARTS];
@@ -85,7 +85,7 @@ void main(void)
     result.pal = *(volatile uint16_t *)VDP2(TVSTAT) & 1;
     result.wrong_ram = result.wrong_cells = ~0u;    /* first pass that differs */
     cpu_perf_init();
-    if (hold) picture_start(&layout, arts, textures, texture_bytes);
+    if (hold) picture_start(&layout, arts, textures, texture_bytes, loaded_bytes);
     else vdp2_vram_cycp_clear();
     for (unsigned i = 0; i < 256; i++) {
         uint32_t c = i;
@@ -113,6 +113,7 @@ void main(void)
     result.fields = fields + 1;
     result.unknown = picture_unknown;
     result.no_art = picture_no_art;
+    result.loads = picture_loads;
     result.done = 1;
     for (;;) {                                      /* for emulators that dump video memory only */
         for (unsigned i = 0; i < sizeof result / 2; i++)

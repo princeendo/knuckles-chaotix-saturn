@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Builds saturn/engine, the translated game code on the SH-2, and compares many passes in a row with the host.
 
-Usage: engine.py recording first-pass [--chevoz | --still pass]    e.g. engine.py m-duo 260
---still draws up to that pass and compares the picture with scene.rgb, which the recording saved with SCENE=frame.
+Usage: engine.py recording first-pass [--chevoz] [--still frame]    e.g. engine.py m-duo 260
+--still draws up to that frame and compares the picture with scene.rgb, which the recording saved with SCENE=frame.
 Needs JANUS_ROOT, build/m68c_check, build/m68c.seeds, build/hit (docs/porting.md) and a recording made with DUMP, MID and VIDEO.
 Everything it writes is private."""
 import os
@@ -17,7 +17,7 @@ from scene import BEHIND, FRONT, W, H, Genesis, Mars, Textures, chunks, compare,
 OUT, RECORD, VIDEO = Path('build/engine'), 65540, 65536 + 256
 FIELDS = 'magic pal done count wrong_ram wrong_cells lost lost_count worst_us worst_at players_us objects_us'.split()
 PARTS = '8f6efa 8831ae 8f4000 8880d2 8f4084 8f41b4 8f4c2c 890438 884dac 8910ba 889c10 88804a 8b167c 891d2a 8aab82 880e18 8f4b5c'.split()
-FORMAT = f'>{len(FIELDS) + len(PARTS) + 7}I'
+FORMAT = f'>{len(FIELDS) + len(PARTS) + 8}I'
 
 
 def record(path, size, n):
@@ -38,25 +38,25 @@ def lists(path):
 
 def picture(here, rom):
     """Layout of video memory, art rows and textures for all sprites of the recording.
-    shortcut: one saved state gives the stage art, and all art is in VDP1 memory at once. Loading per picture comes later in E3."""
+    shortcut: one saved state gives the stage art, a game on disc needs all pictures of the stage and both characters."""
     c = chunks((here/'scene.state').read_bytes())
-    m, g, used, textures, rows = Mars(c, rom), Genesis(c), set(), Textures(), b''
+    m, g, used, textures, rows = Mars(c, rom), Genesis(c), set(), (Textures(), Textures()), b''
     for data in lists(here/'events.csv'):
         used |= {(group, n, flags >> 2 & 1) for group, n, flags, *_ in m.sprites(None, data)[0]}
     used |= {(19, n, 0) for n in (1, 2, 3, *range(15, 27), 37, *range(47, 59), 62)}        # the score display
     front = lambda p: m.palette[p] >> 15 ^ m.mode >> 7 & 1
     for group, n, half in sorted(used):
         try: x, y, w, h, pixels = m.bitmap(group, n, half << 2)
-        except AssertionError: continue                 # art of another stage at that time
+        except (AssertionError, struct.error): continue                 # art of another stage at that time
         ranks = {front(p) for p in set(pixels) - {0}} or {1}
         if len(ranks) > 1: print(f'picture {group} {n} has both priorities')
         wide = w + 7 & ~7
-        at = textures.add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(h)))
+        at = textures[group < 16].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(h)))
         rows += struct.pack('>4B2h2HI', group, n, half, ranks.pop(), x, y, w, wide // 8 << 8 | h, at)
     r = g.r
-    layout = struct.pack('>8H', (r[2] & 0x38) << 10, (r[4] & 7) << 13, (r[13] & 0x3F) << 10, (r[5] & 0x7E) << 9, r[7] & 63,
+    layout = struct.pack('>6H', (r[2] & 0x38) << 10, (r[4] & 7) << 13, (r[13] & 0x3F) << 10,
                          {0: 0, 2: 0xF8, 3: 0xFF}[r[11] & 3], len(rows) // 16, m.mode >> 7 & 1)
-    return layout, rows, textures.data, struct.pack('>256H', *m.palette)
+    return layout, rows, [bytes(t.data) for t in textures], struct.pack('>256H', *m.palette)
 
 
 def main():
@@ -69,10 +69,13 @@ def main():
     (OUT/'ram.bin').write_bytes(swap(record(here/'ram.bin', RECORD, first)[4:]))
     video = swap(record(here/'video.bin', VIDEO, first))
     layout, rows, textures, mars = picture(here, rom)
-    hold = int(sys.argv[sys.argv.index('--still') + 1]) - first if '--still' in sys.argv else 0
+    hold = 0
+    if '--still' in sys.argv:
+        frame = int(sys.argv[sys.argv.index('--still') + 1])
+        hold = next(i for i in range(first, first + 5000) if struct.unpack_from('<I', record(here/'ram.bin', RECORD, i))[0] == frame) - first
     for f, data in (('cells', video[:65536]), ('colours', video[65536:65664]), ('scroll', video[65664:]), ('mars', mars), ('layout', layout),
-                    ('arts', rows), ('textures', textures if hold else b'\0\0')): (OUT/f'{f}.bin').write_bytes(data)
-    print(f'{len(rows) // 16} pictures, {len(textures)} bytes')
+                    ('arts', rows), ('textures', b''.join(textures) if hold else b'\0\0')): (OUT/f'{f}.bin').write_bytes(data)
+    print(f'{len(rows) // 16} pictures, {len(textures[0])} bytes stay, {len(textures[1])} are loaded')
     hits = [l.split() for l in Path(f'build/hit/{name.removeprefix("m-")}.txt').read_text().splitlines()]
     (OUT/'only').write_text(''.join(f'{a}\n' for k, a in hits if k == 'F'))
     subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', OUT/'code.c',
@@ -85,17 +88,20 @@ def main():
     text = '.section .rodata\n' + ''.join(f'.align 4\n.global {n}, _{n}\n{n}:\n_{n}: .incbin "{(OUT/f).resolve()}.bin"\n' for n, f in parts.items())
     count = (OUT/'passes.bin').stat().st_size // 12
     text += f'.align 4\n.global pass_count, _pass_count, game_page, _game_page\npass_count:\n_pass_count: .long {count}\n'
-    for n, v in (('hold', hold), ('texture_bytes', len(textures) if hold else 0)): text += f'.align 4\n.global {n}, _{n}\n{n}:\n_{n}: .long {v}\n'
+    for n, v in (('hold', hold), ('texture_bytes', len(textures[0]) if hold else 0), ('loaded_bytes', len(textures[1]) if hold else 0)): text += f'.align 4\n.global {n}, _{n}\n{n}:\n_{n}: .long {v}\n'
     text += f'.align 4\npages: .incbin "{(OUT/"pages.bin").resolve()}"\n.align 4\ngame_page:\n_game_page:\n{table}\n'
     (OUT/'data.S').write_text(text)
     if hold:
         d = build('engine', 'ntsc', CODE=OUT/'code.c', DATA=OUT/'data.S')
-        r = struct.unpack_from(FORMAT, chevoz(d, 'engine', 1600 + hold, '--png', OUT/'still.png'))
-        n, tail = len(FIELDS) + len(PARTS), r[-7:]
-        wrong = compare(here, png(OUT/'still.png'))
-        passes = max(r[3], 1)
-        print(f'done {r[2]}, pass {first + r[3]}, {len(wrong)} of {W * H} pixels differ, planes {tail[1] / passes:.0f} us, sprites {(tail[0] - tail[1]) / passes:.0f} us, '
-              f'unfinished {tail[2]}, outside {tail[3]}, fields {tail[4]}, unknown commands {tail[5]}, no art {tail[6]}, worst pass {r[8]} us')
+        runs = [('Chevoz', lambda: chevoz(d, 'engine', 1600 + hold, '--png', OUT/'still.png'))]
+        if '--chevoz' not in sys.argv: runs.append(('Mednafen', lambda: mednafen(d, 'engine', 'ntsc', FORMAT, 30 + hold // 15)))
+        for emulator, run in runs:
+            r = struct.unpack_from(FORMAT, run())
+            t, passes = r[-8:], max(r[3], 1)
+            if not r[2]: raise SystemExit(f'{emulator}: not finished, {r}')
+            print(f'{emulator}: {r[3]} passes in {t[4]} fields, planes {t[1] / passes:.0f} us, sprites {(t[0] - t[1]) / passes:.0f} us, game {(r[10] + r[11]) / passes:.0f} us, '
+                  f'worst pass {r[8]} us in {first + r[9]}, VDP1 unfinished {t[2]}, video outside vertical blank {t[3]}, unknown commands {t[5]}, no art {t[6]}, loads {t[7]}')
+        print(f'{len(compare(here, png(OUT/"still.png")))} of {W * H} pixels differ (Chevoz)')
         return 0
     bad = 0
     for region in ('ntsc',) if '--chevoz' in sys.argv else ('ntsc', 'pal'):

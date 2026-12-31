@@ -11,16 +11,20 @@
 #define COLOURS ((volatile uint16_t *)0x25F00000)
 /* VDP1 memory: commands, the game's cells again, then 32X art. A Genesis sprite column is 8 dots wide in memory, as a texture is. */
 #define COMMANDS ((volatile uint16_t *)0x25C00000)
-enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, ART = TILES + TILE_BYTES, LIST = 512 };    /* two command lists, one is drawn while the other is built */
+enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TILE_BYTES, SLOT = 3328, SLOT_COUNT = 24, ART = SLOTS + SLOT * SLOT_COUNT, LIST = 512 };    /* two command lists, one is drawn while the other is built */
 
-u32 picture_unknown, picture_no_art;
+/* Character pictures, unpacked. shortcut: 433 KB for the largest pair, pack them as the original does when low work RAM gets short */
+#define CHARACTERS ((u8 *)0x00200000)
+
+u32 picture_loads, picture_unknown, picture_no_art;
+static struct { const struct art *art; u32 used; } slot[SLOT_COUNT];
 static const struct layout *layout;
 static const struct art *art;
 static u16 scroll[64], list[2][LIST], shown[256];
 static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
 static struct { u8 group, number, flags, shown; int16_t x, y; } kept;
-static u32 blink;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
+static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
 
 static void pattern(int plane, u32 cell, u32 n)
 {
@@ -45,10 +49,8 @@ static u16 colour(u32 w)        /* the host emulator's five-bit value of each st
 
 void video_put(int kind, u32 at, u32 value)
 {
-    if (kind == VIDEO_COLOURS) {
-        COLOURS[at >> 1] = colour(value);
-        if (at >> 1 == layout->back) *(volatile uint16_t *)BACK = colour(value);
-    } else if (kind == VIDEO_SCROLL) scroll[at >> 1] = value;
+    if (kind == VIDEO_COLOURS) COLOURS[at >> 1] = colour(value);
+    else if (kind == VIDEO_SCROLL) scroll[at >> 1] = value;
     else {
         CELLS[at >> 1] = value;
         for (int n = 0; n < 2; n++) if (at - layout->plane[n] < 0x1000) { pattern(n, (at - layout->plane[n]) >> 1, value); return; }
@@ -94,11 +96,12 @@ static void screen(int n)
     vdp2_scrn_sf_set(which, VDP2_SCRN_SF_MODE_1, VDP2_SCRN_SF_TYPE_CELL_PRIORITY, VDP2_SCRN_SF_CODE_A);
 }
 
-void picture_start(const struct layout *l, const struct art *a, const u8 *textures, u32 bytes)
+void picture_start(const struct layout *l, const struct art *a, const u8 *textures, u32 bytes, u32 loaded)
 {
     layout = l;
     art = a;
     for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)textures)[i];
+    for (u32 i = 0; i < loaded; i++) CHARACTERS[i] = textures[bytes + i];
     screen(0);
     screen(1);
     /* Names in B0, cells in A0, as measured in saturn/scene. */
@@ -130,7 +133,28 @@ void picture_planes(void)
     VDP2REG(0x74) = scroll[0] & 255;
     VDP2REG(0x84) = scroll[1] & 255;
     const uint16_t *mars = (const uint16_t *)game_colours;
+    if (shown[0] != mars[0]) *(volatile uint16_t *)BACK = mars[0] & 0x7FFF;     /* an empty Genesis dot shows this, not the backdrop of the Genesis */
     for (int i = 0; i < 256; i++) if (shown[i] != mars[i]) COLOURS[256 + i] = (shown[i] = mars[i]) & 0x7FFF;
+}
+
+/* The place of a picture in VDP1 memory. A slot is free again two lists after its last use: the one before is still being drawn. */
+static u32 place(const struct art *a)
+{
+    if (a->group >= LOADED) return ART + a->texture;
+    int oldest = 0;
+    for (int i = 0; i < SLOT_COUNT; i++) {
+        if (slot[i].art == a) { slot[i].used = lists; return SLOTS + SLOT * i; }
+        if (slot[i].used < slot[oldest].used) oldest = i;
+    }
+    u32 bytes = (a->size >> 8) * 8 * (a->size & 255), at = SLOTS + SLOT * oldest;
+    if (bytes > SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; return 0; }
+    const uint32_t *from = (const uint32_t *)(CHARACTERS + a->texture);
+    volatile uint32_t *to = (volatile uint32_t *)(COMMANDS + (at >> 1));
+    for (u32 n = bytes >> 2; n; n--) *to++ = *from++;       /* textures are 8 dots wide at least */
+    slot[oldest].art = a;
+    slot[oldest].used = lists;
+    picture_loads++;
+    return at;
 }
 
 static void put(u16 control, u16 mode, u16 color, u32 texture, u16 size, int x, int y, int x2, int y2)
@@ -192,7 +216,9 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
     x += left; y += top;
     if (x >= 320 || y >= 224 || x + dw <= 0 || y + dh <= 0) return;
     if (flags & 1) x -= full - dw;                      /* the padding is on the right */
-    put((dw != a->width || dh != high) | (flags & 3) << 4, 0xA0, (front ? 3 : 0) << 14 | 0x100, ART + a->texture, a->size, x, y, x + full - 1, y + dh - 1);
+    u32 at = place(a);
+    if (!at) return;
+    put((dw != a->width || dh != high) | (flags & 3) << 4, 0xA0, (front ? 3 : 0) << 14 | 0x100, at, a->size, x, y, x + full - 1, y + dh - 1);
 }
 
 /* A line of the score display, as at SDRAM 0x60004FA: items of x, y and either a picture of group 19 or a number. */
@@ -222,11 +248,12 @@ static void score(int front, const u8 *p)
     w += 2;
     if (!p[1]) {
         u32 t = (u16)*w++;
-        const int part[] = {t >> 12, t >> 6 & 63, (t & 63) * 5 / 3};
+        u32 rest = t & 63;                                  /* the original's table is not quite even */
+        const int part[] = {t >> 12, t >> 6 & 63, rest * 5 / 3 + (rest == 13 || rest == 27 || rest == 46 || rest == 59)};
         display(front, 32, clock, part);
     }
     const int count = *w;
-    display(front, p[1] ? 32 : 48, count <= 0 && blink & 32 ? none : rings, &count);
+    display(front, p[1] ? 32 : 48, count <= 0 && lists & 32 ? none : rings, &count);
 }
 
 static void mars(int front)
@@ -272,5 +299,5 @@ void picture_sprites(void)
     command[0] = 0x8000;
     COMMANDS[17] = start >> 3;
     building ^= 1;
-    blink++;
+    lists++;
 }
