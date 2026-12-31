@@ -311,6 +311,18 @@ def convert(memory, writes, drums, first, last, again=None, parts=('fm', 'psg', 
     out[-1] += (off + [EXECUTE] if off else []) + body
     return out
 
+def first_heard(frames):
+    """Sample address to the first frame that names it."""
+    slots, out = {}, {}
+    for i, frame in enumerate(frames):
+        for w in frame:
+            if w == EXECUTE or w >> 17 & 15 > 1: continue
+            slot = slots.setdefault(w >> 21, [0, 0])
+            slot[w >> 17 & 15] = w & 0xFFFF
+        for w in frame:
+            if w != EXECUTE and w >> 17 & 15 < 2: out.setdefault((slots[w >> 21][0] & 15) << 16 | slots[w >> 21][1], i)
+    return out
+
 # Song format for saturn/common/music.c: a write is slot * 12 + word, then two value bytes. The rest are commands.
 CALL, LOOP, END, WAIT, STEP, KEYS = 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF
 

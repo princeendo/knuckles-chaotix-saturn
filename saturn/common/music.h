@@ -14,6 +14,8 @@ struct effects { const uint8_t *data; uint32_t clock, started[EFFECT_VOICES]; in
 void music_init(void);
 /* Copies the song's samples and starts it. */
 void music_start(struct music *, const void *samples, uint32_t sample_bytes, const void *song, uint32_t song_bytes, int pal);
+/* For a song that comes in parts: stop, copy each part, then start with no samples. */
+void music_copy(uint32_t to, const void *samples, uint32_t sample_bytes);
 /* Call once per vertical blank. */
 void music_update(struct music *);
 void music_stop(struct music *);

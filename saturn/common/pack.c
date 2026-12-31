@@ -45,18 +45,24 @@ enum pack_status pack_open(struct pack *p, pack_read read, void *context, uint32
     }
     return status;
 }
+int pack_find(const struct pack *p, const char id[4], uint32_t *sector, uint32_t *size, uint32_t *crc) {
+    for (uint32_t i=0; i<p->count; i++) {
+        const uint8_t *e = p->index+16+16*i;
+        if (word(e) == word((const uint8_t *)id)) return *sector = word(e+4), *size = word(e+8), *crc = word(e+12), 1;
+    }
+    return 0;
+}
 enum pack_status pack_load(struct pack *p, const char id[4], void *destination, uint32_t capacity, uint32_t *size) {
-    const uint8_t *e = NULL;
-    for (uint32_t i=0; i<p->count; i++) if (word(p->index+16+16*i) == word((const uint8_t *)id)) e = p->index+16+16*i;
-    if (!e) return PACK_MISSING;
-    uint32_t bytes = word(e+8), n = sectors(bytes);
+    uint32_t first, bytes, crc;
+    if (!pack_find(p,id,&first,&bytes,&crc)) return PACK_MISSING;
+    uint32_t n = sectors(bytes);
     if ((uintptr_t)destination & 15) return PACK_ALIGN;
     if (n > capacity/PACK_SECTOR) return PACK_SPACE;
     enum pack_status status = PACK_IO;
     for (int i=0; i<PACK_TRIES; i++) {
         if (i) p->retries++;
-        status = p->read(p->context,word(e+4),n,destination) ? PACK_IO
-            : pack_crc(0,destination,bytes) != word(e+12) ? PACK_DATA : PACK_OK;
+        status = p->read(p->context,first,n,destination) ? PACK_IO
+            : pack_crc(0,destination,bytes) != crc ? PACK_DATA : PACK_OK;
         if (status == PACK_OK) {
             if (size) *size = bytes;
             break;

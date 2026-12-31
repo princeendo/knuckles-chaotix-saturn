@@ -91,6 +91,19 @@ static int play(uint32_t fad, uint32_t n, int range)
         && command(CD_PLAY, 0, 0x1080 | fad >> 16, fad, 0x80 | n >> 16, n, NULL);
 }
 
+int disc_begin(uint32_t fad, uint32_t sectors) { return play(fad, sectors, 1); }
+
+int disc_next(void *to)
+{
+    uint16_t *out = to, ready = 0;
+    if (!command(CD_COUNT, 0, 0x5100, 0, 0, 0, &ready)) return -1;
+    if (!ready) return 0;
+    if (!command(CD_GET, CD_DATA, 0x6300, 0, 0, 1, NULL)) return -1;          /* get and delete one */
+    for (int i = 0; i < 1024; i++) out[i] = REG(0);
+    command(CD_GET, 0, 0x0600, 0, 0, 0, NULL);
+    return 1;
+}
+
 int disc_read(uint32_t fad, uint32_t sectors, void *to)
 {
     uint16_t *out = to;
@@ -103,16 +116,14 @@ int disc_read(uint32_t fad, uint32_t sectors, void *to)
         if (!play(fad, sectors, tries < 2)) continue;
         struct wait silent = begin();
         while (sectors) {
-            uint16_t ready = 0;
-            if (!command(CD_COUNT, 0, 0x5100, 0, 0, 0, &ready)) break;
-            if (!ready) {
+            int came = disc_next(out);
+            if (came < 0) break;
+            if (!came) {
                 if (!over(&silent, 5 * CD_SECOND)) continue;
                 fault(CD_SILENT, REG(CD_ANSWER));
                 break;
             }
-            if (!command(CD_GET, CD_DATA, 0x6300, 0, 0, 1, NULL)) break;      /* get and delete one */
-            for (int i = 0; i < 1024; i++) *out++ = REG(0);
-            command(CD_GET, 0, 0x0600, 0, 0, 0, NULL);
+            out += 1024;
             fad++;
             sectors--;
             silent = begin();

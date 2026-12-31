@@ -3,7 +3,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0, 'tools')
-from song import BASE, DRUM, EXECUTE, FRAME, LEVEL, Memory, Note, Player, decode, encode, hertz, log, pitch, rate
+from song import BASE, DRUM, EXECUTE, FRAME, LEVEL, Memory, Note, Player, decode, encode, first_heard, hertz, log, pitch, rate
 
 
 class Song(unittest.TestCase):
@@ -83,3 +83,10 @@ class Song(unittest.TestCase):
         self.assertLess(len(data), sum(len(f) * 3 for f in phrase) * 1.3)
         for again in (0, 5, 330):
             self.assertEqual(decode(encode(frames, again), 900), (frames + frames[again:] * 99)[:900])
+
+
+class Order(unittest.TestCase):
+    def test_a_sample_counts_from_the_frame_that_names_it(self):
+        slot = 3 << 21
+        frames = [[slot | 0x801, slot | 1 << 17 | 0x2000], [slot | 2 << 17 | 5], [slot | 1 << 17 | 0x3000, EXECUTE], [slot | 1 << 17 | 0x2000]]
+        self.assertEqual(first_heard(frames), {0x12000: 0, 0x13000: 2})

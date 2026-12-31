@@ -23,10 +23,10 @@ from engine import DISPLAY, art, layout, page, pages, translate
 from pack import pack
 from scene import Genesis, Mars, chunks
 
-OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '07', '09')
+OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '06', '07', '09', '13', '1b', '1d', '20', '29')
 STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 7: 'end-01'}
 POSES = {0: 91, 1: 112, 2: 112, 3: 124, 4: 110, 5: 45, 6: 44, 7: 105}      # how the World Entrance shows the characters nobody plays
-FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted'''.split()
+FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted streamed song_wait song_dropped'''.split()
 FORMAT, SLOT = f'>{len(FIELDS)}I', 704 * 1024
 
 
@@ -75,7 +75,8 @@ def make():
     hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in range(6)]
     items |= pictures(rom, hits)
     with open('build/music/songs.csv') as f: rows = {r[0]: r for r in csv.reader(f)}
-    for n in SONGS: items[f'W_{n.upper()}'], items[f'N_{n.upper()}'] = sound(f'song-{n}', lambda: song(n, *map(int, rows[n][1:]))[:2])
+    for n in SONGS: items[f'W_{n.upper()}'], items[f'N_{n.upper()}'] = sound(f'song-{n}', lambda: song(n, *map(int, rows[n][1:])))[:2]
+    items['HEAD'] = struct.pack('>42I', *(sound(f'song-{n}', None)[2]['head'] if n in SONGS else 0 for n in (f'{i:02x}' for i in range(42))))
     items['FX_W'], items['FX_D'] = sound('effects', lambda: effects()[:2])
     translate(OUT, *hits)
     for z, h in enumerate(hits):

@@ -44,6 +44,8 @@ static void copy(uint32_t to, const void *samples, uint32_t bytes)
     for (uint32_t i = 0; i < bytes / 2; i++) ram[i] = ((const uint16_t *)samples)[i];
 }
 
+void music_copy(uint32_t to, const void *samples, uint32_t bytes) { copy(to, samples, bytes); }
+
 static void begin(struct music *m, uint32_t slot, uint32_t slots, const uint8_t *data, uint32_t bytes, int pal)
 {
     *m = (struct music){.data = data, .end = data + bytes, .at = data, .slot = slot, .slots = slots, .playing = 1,

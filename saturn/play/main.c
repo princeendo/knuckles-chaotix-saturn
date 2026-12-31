@@ -10,10 +10,11 @@
 
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
+enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
 enum { CAST = 240 * 1024, PICTURES = 224 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 67, BLOCK = 116 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2], pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
-                starts, sounds, songs, pads, late, wanted; } volatile result ALIGNED;
+                starts, sounds, songs, pads, late, wanted, streamed, song_wait, song_dropped; } volatile result ALIGNED;
 
 static uint8_t pictures[PICTURES] __attribute__((aligned(16), section(".lwram.bss.pictures")));     /* also the buffer while loading */
 static uint8_t song[96 * 1024] __attribute__((aligned(16), section(".lwram.bss.song")));
@@ -25,7 +26,14 @@ static struct art arts[1024] LOW;
 static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(65536)] LOW, effect[SECTORS(32768)] LOW;
 static struct layout hidden;                /* no 32X pictures, while they are not loaded */
 static int loading, wanted, playing = -1;   /* songs */
+static cpu_perf_t perf;
+static uint32_t last;                       /* field and time a pass began at */
+static uint16_t began;
+static uint8_t sector[PACK_SECTOR] LOW;
+static struct { int part, tries, silent, started; uint32_t asked, at, first[2], bytes[2], crc[2], sum; } stream;     /* part: 0 nothing, 1 to begin, 2 notes, 3 samples */
 static int here = -1, cast[2] = {-1, -1}, count[3];     /* zone, characters, their pictures */
+static uint32_t heads[SECTORS(168) / 4] LOW;     /* how much of a song's samples must be there when it starts */
+static uint32_t notes;                      /* bytes of the song in memory */
 static const struct test *log;
 static struct pack pack;
 const uint8_t *game_page[0x180];
@@ -47,11 +55,16 @@ static int read_disc(void *context, uint32_t sector, uint32_t count, void *to)
 }
 
 void game_list(u32 a, u32 v) { picture_list(a, v); }
-/* shortcut: a song starts once the stage is loaded, and short ones within a stage are left out (S). */
+/* A song asked for within a stage comes from the disc while the game goes on. It starts when enough is there, after some 0.3 to 1.2 seconds. */
 void game_sound(int number)
 {
     result.sounds++;
-    if (number < EFFECT_FIRST) { result.songs = result.songs << 8 | number; if (loading) wanted = number; }
+    if (number < EFFECT_FIRST) { 
+        result.songs = result.songs << 8 | number;
+        wanted = number;
+        if (stream.part) result.song_dropped++;
+        if (!loading) { memset(&stream, 0, sizeof stream); stream.part = 1; stream.asked = fields; }
+    }
     else if (asked_in - asked_out < sizeof asked) asked[asked_in++ % sizeof asked] = number;
 }
 
@@ -85,6 +98,66 @@ static int get(const char *name, int number, void *to, uint32_t space, uint32_t 
     return pack_load(&pack, id, to, space, size);
 }
 
+static void start_song(void)
+{
+    result.streamed++;
+    if (fields - stream.asked > result.song_wait) result.song_wait = fields - stream.asked;
+    quiet = 1;
+    music_start(&music, NULL, 0, song, notes, result.pal);
+    quiet = 0;
+}
+
+/* Once per pass. Notes first, then the samples straight to sound memory. After three failures the song stays out. */
+static void song_part(void)
+{
+    if (!stream.part) return;
+    if (stream.part == 1) {
+        char w[5] = {'W', '_', "0123456789ABCDEF"[wanted >> 4], "0123456789ABCDEF"[wanted & 15]}, n[5] = {'N', '_', w[2], w[3]};
+        int again = playing == wanted;
+        quiet = 1;
+        music_stop(&music);
+        quiet = 0;
+        if (again) { stream.part = 0; start_song(); return; }
+        playing = -1;
+        stream.part = stream.started = 0;
+        if (stream.tries++ == 3 || !pack_find(&pack, n, stream.first, stream.bytes, stream.crc)
+            || !pack_find(&pack, w, stream.first + 1, stream.bytes + 1, stream.crc + 1) || stream.bytes[0] > sizeof song || stream.bytes[1] > EFFECT_RAM) return;
+        stream.part = 1;
+        if (!disc_begin(*(uint32_t *)pack.context + stream.first[0], SECTORS(stream.bytes[0]) / PACK_SECTOR)) return;
+        stream.part = 2;
+        stream.at = stream.sum = stream.silent = 0;
+        return;
+    }
+    /* One sector takes 2.7 ms. More than one only in the time a pass leaves. The timer wraps after 19 ms, so the fields count too. */
+    for (int i = 0; i < 6; i++) {
+        if (i && (fields != last || (uint16_t)(cpu_frt_count_get() - began) > SPARE)) return;
+        int k = stream.part - 2, came = disc_next(sector);
+        if (came < 0 || (!came && stream.silent++ > 300)) { stream.part = 1; return; }
+        if (!came) return;
+        stream.silent = 0;
+        uint32_t n = stream.bytes[k] - stream.at;
+        if (n > PACK_SECTOR) n = PACK_SECTOR;
+        stream.sum = pack_crc(stream.sum, sector, n);
+        if (k) music_copy(stream.at, sector, n); else memcpy(song + stream.at, sector, n);
+        stream.at += n;
+        if (k && !stream.started && stream.at >= heads[wanted]) {
+            stream.started = 1;
+            notes = stream.bytes[0];
+            start_song();
+        }
+        if (stream.at < stream.bytes[k]) continue;
+        if (stream.sum != stream.crc[k]) { stream.part = 1; return; }
+        stream.at = stream.sum = 0;
+        if (!k) {
+            stream.part = disc_begin(*(uint32_t *)pack.context + stream.first[1], SECTORS(stream.bytes[1]) / PACK_SECTOR) ? 3 : 1;
+            return;
+        }
+        playing = wanted;
+        stream.part = 0;
+        return;
+    }
+}
+
 static void need(int status) { if (status) { result.status = status; report(); } }
 
 /* A list of pages: how many, their numbers, then from 4 KB on the pages. */
@@ -102,6 +175,7 @@ void game_enter(void)
     music_mute(1);
     game_keep(-1);
     loading = 1;
+    if (stream.part) stream.part = 0, playing = -1;
     result.starts++;
     hidden = *(const struct layout *)layout;
     hidden.count = 0;
@@ -145,6 +219,7 @@ static int characters(void)
         uint32_t size;
         if (who == cast[k]) continue;
         cast[k] = who;
+        if (stream.part) stream.part = 1, stream.tries = 0;    /* the disc is needed: the song begins again after it */
         need(get("K_00", who, rows[k + 1], sizeof *rows, &size));
         count[k + 1] = size / sizeof(struct art);
         need(get("T_00", who, pictures + PICTURES - (k + 1) * CAST, CAST, &size));
@@ -158,10 +233,11 @@ static int characters(void)
 /* The game has unpacked its stage. The title card stands still for this. */
 static void loaded(void)
 {
-    uint32_t size, notes;
+    uint32_t size;
     int zone = game_ram[0xdff3], known = 0;
     map(pictures, 0);
     if (wanted != playing) {
+        playing = -1;
         known = !get("W_00", wanted, pictures, sizeof pictures, &size);
         if (known) {
             need(get("N_00", wanted, song, sizeof song, &notes));
@@ -234,8 +310,6 @@ void user_init(void)
     vdp2_tvmd_display_set();
 }
 
-static cpu_perf_t perf;
-static uint32_t last;
 
 /* The game has made a picture and its display list. */
 void game_frame(void)
@@ -246,6 +320,7 @@ void game_frame(void)
     if (fresh) loaded();
     else if (!loading && characters()) { gather(); picture_recast(); fresh = 1; }
     picture_sprites();
+    if (!loading) song_part();
     cpu_perf_stop(&perf);
     uint32_t us = cpu_perf_us_get(&perf), test_time = log && !(frame & 63);
     if (handler == PLAY && !fresh && !test_time && us > result.worst_us) { result.worst_us = us; result.worst_at = frame; }
@@ -263,6 +338,7 @@ void game_frame(void)
     if (handler == PLAY && !fresh && !test_time) result.late += fields - last;      /* fields that showed the picture before again */
     vdp2_tvmd_vblank_in_next_wait(1);
     last = fields;
+    began = cpu_frt_count_get();
     cpu_perf_clear(&perf);
     cpu_perf_start(&perf);
     smpc_peripheral_process();
@@ -295,6 +371,7 @@ void main(void)
     need(pack_open(&pack, read_disc, &fad, bytes, directory));
     result.status = 0;
     if (!get("TEST", -1, test, sizeof test, NULL)) log = (const struct test *)test;
+    need(get("HEAD", -1, heads, sizeof heads, NULL));
     need(get("FX_D", -1, effect, sizeof effect, NULL));
     need(get("FX_W", -1, pictures, sizeof pictures, &size));
     effects_start(&effects, pictures, size, effect, result.pal);

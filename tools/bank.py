@@ -18,7 +18,7 @@ import numpy as np
 from audio import load
 from disc import build, chevoz, mednafen
 from pack import pack
-from song import EXECUTE, PSG, Chip, Memory, convert, encode, hertz, log, played
+from song import EXECUTE, PSG, Chip, Memory, convert, first_heard, encode, hertz, log, played
 
 RATE = 44100
 ATTACKS = (.03, .06, .12, .25, .5, 1.)      # seconds kept before the loop
@@ -198,7 +198,10 @@ def choose(options, budget):
 
 FIRST = 1600                                # tools/music.py requests the song at this frame
 MUSIC = 336 * 1024                          # sound RAM for music. The rest of the 512 KB is for effects.
-LARGE = {'28': 508 * 1024}                  # this medley needs nearly all of it
+ROOM = {'28': 508 * 1024}                   # this medley needs nearly all of it
+ROOM |= dict.fromkeys(('1b', '20'), 192 * 1024)      # read while the game goes on, and at full size these start late
+
+READ = .8 * 2048                            # bytes a frame that saturn/play surely reads while a song already plays
 
 def song(number, length, start, begin, parts=('fm', 'psg', 'drum')):
     """(samples, song, facts) for one row of build/music/songs.csv."""
@@ -211,13 +214,23 @@ def song(number, length, start, begin, parts=('fm', 'psg', 'drum')):
             for _, word in hits: memory.drum(word & 255)
     fixed = len(memory.data)
     uses = played(writes, first, last)
-    got = choose(choices(uses), LARGE.get(number, MUSIC) - fixed)
+    got = choose(choices(uses), ROOM.get(number, MUSIC) - fixed)
     if not got: raise SystemExit(f'song {number} does not fit')
     picks, _, error = got
     for patch, group, sound in picks: memory.instrument(patch, group, sound)
+    # Again with the samples in the order in which they are first heard, so that a song can start before all of it is read.
+    heard = first_heard(convert(memory, writes, drums, first, last, again, parts))
+    todo = [(heard.get(d[0], last), 1, n, None, None) for n, d in memory.drums.items()]
+    todo += [(heard.get(memory.notes[p[0], p[1][0]].address, last), 0, i, *p[1:]) for i, p in enumerate(picks)]
+    lost = sum(t[0] == last for t in todo)
+    memory = Memory(memory.rom)
+    head = len(memory.data)
+    for frame, is_drum, i, group, sound in sorted(todo, key=lambda t: t[:3]):
+        memory.drum(i) if is_drum else memory.instrument(picks[i][0], group, sound)
+        head = max(head, len(memory.data) - int(frame * READ))
     frames = convert(memory, writes, drums, first, last, again, parts)
     data = encode(frames, None if again is None else again - first)
-    return memory.data, data, dict(error=error / sum(u[1] for u in uses.values()), drums=fixed, samples=len(picks), notes=len(uses),
+    return memory.data, data, dict(head=head, unheard=lost, error=error / sum(u[1] for u in uses.values()), drums=fixed, samples=len(picks), notes=len(uses),
                                    writes=sum(map(len, frames)), most=max(map(len, frames[1:])))
 
 def turn(frames):

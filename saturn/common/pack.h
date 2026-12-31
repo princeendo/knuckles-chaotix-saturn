@@ -22,6 +22,9 @@ enum pack_status pack_open(struct pack *, pack_read, void *context, uint32_t fil
 /* destination must be 16-byte aligned and hold the entry rounded up to whole sectors. */
 enum pack_status pack_load(struct pack *, const char id[4], void *destination, uint32_t capacity, uint32_t *size);
 
+/* Where an entry is, for a caller that reads it by itself. That caller must compare the CRC. Returns 0 if it is missing. */
+int pack_find(const struct pack *, const char id[4], uint32_t *sector, uint32_t *size, uint32_t *crc);
+
 /* Two equal slots. The live scene stays valid until its replacement is loaded and checked. */
 struct scene { uint8_t *slot[2]; uint32_t capacity, size; int live; };   /* live is -1 before the first load */
 enum pack_status scene_load(struct scene *, struct pack *, const char id[4]);
