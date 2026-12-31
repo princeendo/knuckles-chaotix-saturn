@@ -35,7 +35,7 @@ void missing(u32 a) { game_lost = a; game_lost_count++; }
 #ifndef GAME_CLOCK
 #define GAME_CLOCK(n, call) call
 #endif
-static u32 top = 0xff0000 + STACK;
+static u32 top = 0xffff0000 + STACK;       /* extended like every other pointer: tools/m68c.h is quick with those only */
 static void call(int n, u32 routine)
 {
     cpu.a[7] = top;
@@ -87,7 +87,7 @@ void game_wait(void)
     top = keep.a[7];
     if (handler == 0x884d58) interrupt();
     else { cpu.a[7] = top - 6; dispatch(handler); }
-    top = 0xff0000 + STACK;
+    top = 0xffff0000 + STACK;
     game_ram[0xffd1] |= 0x80;
     game_planes();
     cpu = keep;
@@ -121,7 +121,7 @@ void game_run(void)
     setjmp(stage);
     for (;;) {
         game_left = 0;
-        cpu.a[7] = 0xff0000 + STACK;
+        cpu.a[7] = 0xffff0000 + STACK;
         game_enter();
         dispatch(R32(0x883272 + (get16(game_ram + 0xdfde) & 0x78)));
     }
