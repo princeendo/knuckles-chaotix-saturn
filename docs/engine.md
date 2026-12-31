@@ -32,7 +32,7 @@ Each ends with a check against the original, a frame time and a commit.
 - [x] E2. `saturn/engine` runs whole passes from a saved state with recorded pads, without a picture. `python3 tools/engine.py m-duo 260`: 1,839 passes in a row with two players, work RAM and tile memory equal to the host's (compared every 16 passes) in Chevoz NTSC and Mednafen NTSC and PAL.
 - [ ] E3. Picture: planes, colours, Genesis sprites and the display list, with character art loaded picture by picture (docs/budget.md). Equal stills, as for the present stage.
 - [ ] E4. Pads and sound. From here it can be played, with partner, tether and objects.
-- [ ] E5. Speed: replace the slowest translated parts by hand-written ones until every frame fits. Movement is ready.
+- [ ] E5. Speed: replace the slowest translated parts by hand-written ones until every frame fits. Done so far: direct block copies and a quick path to work RAM, 9.4 to 8.2 ms in Mednafen. The largest parts now, Mednafen NTSC mean: player movement and animation 2.4 ms (889C10, the movement is ready in saturn/slice), sort and display list 1.7 ms (880E18), background 0.8 ms (88804A), objects 0.7 ms (891D2A).
 - [ ] E6. Start and end of a stage: title card, results, next stage, loading per zone.
 - [ ] E7. Console test. **Owner**
 
@@ -40,12 +40,12 @@ This covers T1 to T6 and O1 to O8 of TASKS.md in one go. Those rows stay as chec
 
 ## Risks
 
-- **Time.** Measured in E2, with video transfers, before any drawing, sound or loading:
+- **Time.** Measured after E2 and the first two steps of E5, with video transfers, before any drawing, sound or loading:
 
   | One pass of `duo` | Mean | Worst |
   |---|---:|---:|
-  | Mednafen NTSC | 9.4 ms | 12.2 ms |
-  | Chevoz NTSC | 11.4 ms | 14.1 ms |
+  | Mednafen NTSC | 8.2 ms | 10.8 ms |
+  | Chevoz NTSC | 9.8 ms | 12.5 ms |
 
   A frame has 16.7 ms. The earlier estimate of 6 to 7 ms left out the video transfers. This is too much to add drawing and sound on the same processor, so E5 is needed, not optional. The second SH-2 is still free.
 - **Unseen code.** A routine that no recording reached is missing at run time. The program counts and reports such calls. More recordings and play find the rest.

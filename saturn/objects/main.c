@@ -11,13 +11,14 @@ struct result {
 } volatile result __attribute__((aligned(16)));
 extern const u8 states[STATES][65536];
 struct cpu cpu; M68C_MEMORY
-static u8 ram[65536] __attribute__((aligned(16)));
-u8 *work_ram = ram;
+#define ram work_ram
+u8 work_ram[65536] __attribute__((aligned(16)));
 static u8 colours[512] __attribute__((aligned(4)));
 
 u32 io_read(u32 a, int size) { return a - 0xa15200 < 512 ? size == 1 ? colours[a & 511] : get16(colours + (a & 511)) : 0; }
 void io_write(u32 a, u32 v, int size) { if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); } }
 void video_put(int kind, u32 at, u32 value) { (void)kind; (void)at; (void)value; }       /* no picture here */
+void video_copy(u32 at, const u8 *from, u32 words) { (void)at; (void)from; (void)words; }
 void missing(u32 a) { result.missing = a; }
 
 static uint32_t crc32(const u8 *p, uint32_t n)

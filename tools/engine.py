@@ -15,7 +15,8 @@ from scene import swap
 
 OUT, RECORD, VIDEO = Path('build/engine'), 65540, 65536 + 256
 FIELDS = 'magic pal done count wrong_ram wrong_cells lost lost_count worst_us worst_at players_us objects_us'.split()
-FORMAT = f'>{len(FIELDS)}I'
+PARTS = '8f6efa 8831ae 8f4000 8880d2 8f4084 8f41b4 8f4c2c 890438 884dac 8910ba 889c10 88804a 8b167c 891d2a 8aab82 880e18 8f4b5c'.split()
+FORMAT = f'>{len(FIELDS) + len(PARTS)}I'
 
 
 def record(path, size, n):
@@ -52,12 +53,14 @@ def main():
         runs = [('Chevoz', lambda: chevoz(d, 'engine', 600 + count * 4))] if region == 'ntsc' else []
         if '--chevoz' not in sys.argv: runs.append(('Mednafen', lambda: mednafen(d, 'engine', region, FORMAT, 30 + count // 15)))
         for emulator, run in runs:
-            r = dict(zip(FIELDS, struct.unpack_from(FORMAT, run())))
+            values = struct.unpack_from(FORMAT, run())
+            r = dict(zip(FIELDS, values))
             good = r['magic'] == 0x4B434547 and r['done'] and r['count'] == count and r['wrong_ram'] == r['wrong_cells'] == 0xFFFFFFFF and not r['lost_count']
             bad += not good
             n = max(r['count'], 1)
             print(f'{emulator} {region}: {"equal to the host" if good else "FAILED " + str(r)}, {r["count"]} passes, mean {(r["players_us"] + r["objects_us"]) / n:.0f} us '
                   f'(players {r["players_us"] / n:.0f}, objects {r["objects_us"] / n:.0f}), worst {r["worst_us"]} us in pass {r["worst_at"]}', flush=True)
+            print('  mean us by routine:', ', '.join(f'{p} {v / n:.0f}' for p, v in zip(PARTS, values[len(FIELDS):])))
     return bad
 
 

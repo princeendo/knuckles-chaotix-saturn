@@ -7,4 +7,5 @@ set(DATA "" CACHE FILEPATH "private assembly file with the opening state, pad lo
 saturn_add_disc(engine SOURCES main.c game.c video.c ${CODE} ${DATA} IP_TITLE "KC ENGINE" IP_AREAS ${AREAS})
 target_include_directories(engine PRIVATE . ../../tools)
 target_compile_definitions(engine PRIVATE M68C_PAGES)
+set_source_files_properties(game.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/clock.h")
 target_compile_options(engine PRIVATE -O2 -w)

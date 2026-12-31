@@ -5,7 +5,7 @@ typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8;
 typedef int32_t s32; typedef int16_t s16; typedef int8_t s8;
 struct cpu { u32 d[8], a[8], pc, n, z, v, c, x; };
 extern struct cpu cpu;
-extern u8 *work_ram;                    /* 64 KiB, big endian */
+extern u8 work_ram[65536];              /* big endian */
 extern const u8 *game_rom;              /* 3 MiB */
 u32 io_read(u32 a, int size);
 void io_write(u32 a, u32 v, int size);
@@ -49,9 +49,13 @@ void W8f(u32 a, u32 v), W16f(u32 a, u32 v), W32f(u32 a, u32 v);
 #define W8(a, v) (__builtin_constant_p(a) ? W8i(a,v) : W8f(a,v))
 #define W16(a, v) (__builtin_constant_p(a) ? W16i(a,v) : W16f(a,v))
 #define W32(a, v) (__builtin_constant_p(a) ? W32i(a,v) : W32f(a,v))
+/* Nearly all of them are work RAM written as a negative word, so that comes first. */
+#define NEAR(a) ((a) >= 0xffe00000u)
 #define M68C_MEMORY \
-    u32 R8f(u32 a) { return R8i(a); } u32 R16f(u32 a) { return R16i(a); } u32 R32f(u32 a) { return R32i(a); } \
-    void W8f(u32 a, u32 v) { W8i(a,v); } void W16f(u32 a, u32 v) { W16i(a,v); } void W32f(u32 a, u32 v) { W32i(a,v); }
+    u32 R8f(u32 a) { return NEAR(a) ? work_ram[(u16)a] : R8i(a); } u32 R16f(u32 a) { return NEAR(a) ? get16(work_ram + (u16)a) : R16i(a); } \
+    u32 R32f(u32 a) { return NEAR(a) ? get16(work_ram + (u16)a) << 16 | get16(work_ram + (u16)(a + 2)) : R32i(a); } \
+    void W8f(u32 a, u32 v) { if (NEAR(a)) work_ram[(u16)a] = v; else W8i(a,v); } void W16f(u32 a, u32 v) { if (NEAR(a)) put16(work_ram + (u16)a,v); else W16i(a,v); } \
+    void W32f(u32 a, u32 v) { if (NEAR(a)) { put16(work_ram + (u16)a,v >> 16); put16(work_ram + (u16)(a + 2),v); } else W32i(a,v); }
 
 #define M8 0xffu
 #define M16 0xffffu

@@ -35,7 +35,10 @@ void video_port(u32 a, u32 v, int size)
 static void copy(u32 from, u32 words)
 {
     step = 2;
-    while (words--) { put(R16(from)); from += 2; }
+    if (kind == VIDEO_TILES && IS_RAM(from & 0xffffff) && (from & 0xffff) + 2 * words <= 65536 && to + 2 * words <= 65536 && !(to & 1)) {
+        video_copy(to,work_ram + (from & 0xffff),words);
+        to = (to + 2 * words) & 0xffff;
+    } else while (words--) { put(R16(from)); from += 2; }
     W16(VAR(STEP),0x8f02);
 }
 

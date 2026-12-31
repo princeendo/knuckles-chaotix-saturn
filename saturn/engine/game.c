@@ -1,7 +1,6 @@
 #include "game.h"
 struct cpu cpu; M68C_MEMORY
 u8 game_ram[65536] __attribute__((aligned(16))), game_held[2], game_colours[512] __attribute__((aligned(4)));
-u8 *work_ram = game_ram;
 int game_late;
 u32 game_lost, game_lost_count;
 static u8 pad_select[2];
@@ -28,26 +27,45 @@ void io_write(u32 a, u32 v, int size)
 void missing(u32 a) { game_lost = a; game_lost_count++; }
 #endif
 
-static void run(const u32 *c)
+#ifndef GAME_CLOCK
+#define GAME_CLOCK(n, call) call
+#endif
+static void call(int n, u32 routine)
 {
-    for (; *c; c++) {
-        /* shortcut: Start does nothing, because the pause waits for interrupts. Needs a pause of our own (E4). */
-        if (*c == 0x884dac && (game_ram[0xc13d] | game_ram[0xc14d]) & 0x80) continue;
-        cpu.a[7] = 0xff0000 + STACK;
-        dispatch(*c);
-        game_late = 0;                                  /* ready by the time the main loop needs it */
-    }
+    cpu.a[7] = 0xff0000 + STACK;
+    GAME_CLOCK(n, dispatch(routine));
 }
 
-/* The main loop at 884D02 */
+/* The interrupt at 884D58, then the main loop at 884D02 up to the objects */
 void game_players(void)
 {
-    static const u32 calls[] = {0x884d58, 0x890438, 0x884dac, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
-    game_ram[0xffd1] &= 0x7f;
-    run(calls);
+    u8 *r = game_ram;
+    r[0xffd1] |= 0x80;
+    call(0,0x8f6efa);                                   /* sound requests */
+    call(1,0x8831ae);                                   /* 32X colours */
+    game_late = 0;                                      /* ready by the time the main loop needs it */
+    call(2,0x8f4000);                                   /* colours */
+    call(3,0x8880d2);
+    call(4,0x8f4084);                                   /* queued copies */
+    cpu.d[0] = 0xffffca9e;                              /* Genesis sprites */
+    cpu.d[1] = get16(r+0xdfd6);
+    cpu.d[2] = 0x140;
+    call(5,0x8f41b4);
+    call(6,0x8f4c2c);                                   /* packed tiles, a few in each pass */
+    put16(r+0xe004,get16(r+0xe004) + 1);
+    call(7,0x890438);
+    /* shortcut: Start does nothing, because the pause waits for interrupts. Needs a pause of our own (E4). */
+    if (!((r[0xc13d] | r[0xc14d]) & 0x80)) call(8,0x884dac);
+    call(9,0x8910ba);
+    call(10,0x889c10);
+    call(11,0x88804a);
+    call(12,0x8b167c);
 }
+
 void game_objects(void)
 {
-    static const u32 calls[] = {0x891d2a, 0x8aab82, 0x880e18, 0x8f4b5c, 0};
-    run(calls);
+    call(13,0x891d2a);
+    call(14,0x8aab82);
+    call(15,0x880e18);
+    call(16,0x8f4b5c);
 }

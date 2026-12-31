@@ -10,16 +10,23 @@ extern const uint8_t start_ram[65536], start_cells[65536];
 extern const struct pass passes[];
 extern const uint32_t pass_count;
 struct result {
-    uint32_t magic, pal, done, count, wrong_ram, wrong_cells, lost, lost_count, worst_us, worst_at, players_us, objects_us;
+    uint32_t magic, pal, done, count, wrong_ram, wrong_cells, lost, lost_count, worst_us, worst_at, players_us, objects_us, part_us[GAME_PARTS];
 } volatile result __attribute__((aligned(16)));
 
 #define CELLS ((volatile uint16_t *)0x25E00000)
+uint32_t part_us[GAME_PARTS];
 static uint16_t colours[64], scroll[64];
 
 void video_put(int kind, u32 at, u32 value)
 {
     if (kind == VIDEO_TILES) CELLS[at >> 1] = value;
     else (kind == VIDEO_COLOURS ? colours : scroll)[at >> 1] = value;
+}
+
+void video_copy(u32 at, const u8 *from, u32 words)
+{
+    volatile uint16_t *to = CELLS + (at >> 1);
+    for (const uint16_t *p = (const uint16_t *)from, *end = p + words; p < end; ) *to++ = *p++;
 }
 
 static uint32_t table[256];
@@ -80,6 +87,7 @@ void main(void)
         result.lost = game_lost;
         result.lost_count = game_lost_count;
     }
+    for (int i = 0; i < GAME_PARTS; i++) result.part_us[i] = part_us[i];
     result.done = 1;
     for (;;) {                                      /* for emulators that dump video memory only */
         for (unsigned i = 0; i < sizeof result / 2; i++)

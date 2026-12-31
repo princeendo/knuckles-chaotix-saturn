@@ -20,6 +20,7 @@ static u32 tell[64]; static int told, busy_passes;
 enum { VIDEO = 65536 + 256 };
 static u16 shown[VIDEO/2], *seen;
 void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
+void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
 void missing(u32 a) { game_lost = a; game_lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
 static u32 crc32(const u8 *p, u32 n) { u32 c = ~0u; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
 static u32 load(const u8 *r, u8 *to) { for (int i=0; i<65536; i++) to[i] = r[4+(i^1)]; return r[0] | r[1]<<8 | r[2]<<16 | (u32)r[3]<<24; }
@@ -98,7 +99,7 @@ int main(int argc, char **argv) {
         if (get16(start+0xdfde) != mode || get16(want+0xdfde) != mode) { other++; continue; }
         game_late = before_objects && get16(start+0xe006) == get16(want+0xe006); busy_passes += game_late;
         memcpy(ram,start,65536);
-        memset(&cpu,0,sizeof cpu); 
+        memset(&cpu,0,sizeof cpu);
         unsigned before = game_lost_count; clock_t t = clock();
         if (before_objects) game_players(); else game_objects();
         spent += clock() - t;

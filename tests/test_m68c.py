@@ -9,7 +9,7 @@ ROOT = Path(__file__).parents[1]
 CODE = r'''
 #include <assert.h>
 #include "m68c.h"
-struct cpu cpu; M68C_MEMORY static u8 ram[65536]; u8 *work_ram = ram; const u8 *game_rom;
+struct cpu cpu; M68C_MEMORY u8 work_ram[65536]; const u8 *game_rom;
 u32 io_read(u32 a, int n) { (void)a; (void)n; return 7; }
 void io_write(u32 a, u32 v, int n) { (void)a; (void)v; (void)n; }
 int main(void) {
@@ -20,7 +20,9 @@ int main(void) {
     s = 2; t = 1; SUB(8); assert(r == 0xff && fn && !fv && fc && fx);
     fx = 0; s = 2; t = 1; CMP(16); assert(fc && !fx);                                   /* compare keeps X */
     r = 0x1ff; LOGIC(8); assert(r == 0xff && fn && !fv && !fc);
-    W32(0xffffe028u, 0x12345678); assert(ram[0xe028] == 0x12 && R16(0xffe02a) == 0x5678 && R8(0xffffe02bu) == 0x78);
+    W32(0xffffe028u, 0x12345678); assert(work_ram[0xe028] == 0x12 && R16(0xffe02a) == 0x5678 && R8(0xffffe02bu) == 0x78);
+    for (volatile u32 a = 0xffffe027u; a < 0xffffe02cu; a++) assert(R8(a) == R8(a & 0xffffff));      /* quick and general path */
+    volatile u32 a = 0xffe02c; W32(a,0xcafe0102); a |= 0xff000000; assert(R32(a) == 0xcafe0102 && R16(a) == 0xcafe && work_ram[0xe02f] == 2);
     assert(SX8(0x80) == 0xffffff80u && R16(0xa15120) == 7);
     return 0;
 }
@@ -39,7 +41,7 @@ LOOP = r'''
 #include <assert.h>
 #include <stdio.h>
 #include "m68c.h"
-struct cpu cpu; M68C_MEMORY static u8 ram[65536]; u8 *work_ram = ram; static u8 rom[0x300000]; const u8 *game_rom = rom;
+struct cpu cpu; M68C_MEMORY u8 work_ram[65536]; static u8 rom[0x300000]; const u8 *game_rom = rom;
 u32 io_read(u32 a, int n) { (void)a; (void)n; return 0; }
 void io_write(u32 a, u32 v, int n) { (void)a; (void)v; (void)n; }
 void missing(u32 a) { (void)a; assert(0); }

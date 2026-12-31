@@ -2,8 +2,10 @@
 #pragma once
 #include "video.h"
 enum { STACK = 0x200 };                                 /* the stack ends here, at the bottom of work RAM */
-extern u8 game_ram[65536], game_held[2], game_colours[512];     /* held: pad byte of each player, Start A C B Right Left Down Up. Colours of the 32X, 256 words */
+#define game_ram work_ram
+extern u8 game_held[2], game_colours[512];     /* held: pad byte of each player, Start A C B Right Left Down Up. Colours of the 32X, 256 words */
 extern int game_late;                                   /* the last picture was not ready, so the interrupt skips its part */
 extern u32 game_lost, game_lost_count;                  /* calls of routines that were not translated */
+enum { GAME_PARTS = 17 };                               /* calls in a pass, for GAME_CLOCK */
 void game_players(void);                                /* first half of a pass: interrupt, pads, players, camera */
 void game_objects(void);                                /* second half: objects and display list */
