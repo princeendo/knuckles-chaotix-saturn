@@ -1,6 +1,7 @@
 #include <janus.h>
 #include "picture.h"
 #include "game.h"
+#include "layer.h"
 
 #define VDP1REG(a) (*(volatile uint16_t *)(0x25D00000 + (a)))
 #define VDP2REG(a) (*(volatile uint16_t *)(0x25F80000 + (a)))
@@ -22,6 +23,7 @@ static struct { const struct art *art; u32 used; } slot[SMALL + BIG];
 static const struct layout *layout;
 static const struct art *art;
 static u16 scroll[64], list[2][LIST], shown[256];
+static struct { const struct art *art; int x, y, flags, gone; } kept;           /* a picture that loses its lowest line in each pass */
 static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
 static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
@@ -104,12 +106,13 @@ void picture_start(const struct layout *l, const struct art *a, const u8 *stay, 
     pictures = loaded;
     screen(0);
     screen(1);
-    /* Names in B0, cells in A0, as measured in saturn/scene. */
-    const vdp2_vram_cycp_t reads = {.pt = {{.raw = 0xFFFF45FF}, {.raw = 0xFFFFFFFF}, {.raw = 0x01FFFFFF}, {.raw = 0xFFFFFFFF}}};
+    layer_start();
+    /* Names in B0, cells in A0, as measured in saturn/scene. The layer has both in A1. */
+    const vdp2_vram_cycp_t reads = {.pt = {{.raw = 0xFFFF45FF}, {.raw = 0x2FFF66FF}, {.raw = 0x01FFFFFF}, {.raw = 0xFFFFFFFF}}};
     vdp2_vram_cycp_set(&reads);
     for (int i = 0; i < 4; i++) vdp2_sprite_priority_set(i, i + 1);
     vdp2_regs_get()->spctl = 0;             /* type 0: two priority bits, 11 colour bits */
-    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1);
+    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1 | VDP2_SCRN_DISPTP_NBG2);
     vdp2_sync();
     vdp2_sync_wait();
     for (int a = 0; a <= 10; a += 2) VDP1REG(a) = 0;        /* swap and erase every field, each list is started by hand */
@@ -129,6 +132,7 @@ void picture_list(u32 a, u32 v)
 
 void picture_planes(void)
 {
+    layer_show();
     VDP2REG(0x70) = VDP2REG(0x80) = 0;
     VDP2REG(0x74) = scroll[0] & 255;
     VDP2REG(0x84) = scroll[1] & 255;
@@ -200,6 +204,27 @@ static const struct art *find(u32 key)
     }
     picture_no_art++;
     return 0;
+}
+
+static struct picture whole(const struct art *a)
+{
+    if (!a) return (struct picture){0};
+    return (struct picture){a->kind & LOADED ? pictures + a->texture : (volatile u8 *)COMMANDS + ART + a->texture, a->x, a->y, a->width, (a->size >> 8) * 8, a->size & 255};
+}
+
+/* The end of a list, as at SDRAM 0x60009EA. */
+static void crumble(void)
+{
+    const struct art *a = kept.art;
+    if (!a) return;
+    struct picture p = whole(a);
+    int up = kept.flags & 2;
+    layer_scatter(&p, up ? kept.gone : p.high - 1 - kept.gone, 1, kept.x, kept.y, kept.flags, 1);
+    int left = p.high - ++kept.gone;
+    u32 at = left ? place(a) : 0;
+    if (at) put((kept.flags & 3) << 4, kept.flags & 4 ? 0x98 : 0xA0, 3 << 14 | 0x100 | (kept.flags & 4) << 5, at + (up ? kept.gone * p.wide : 0),
+        (a->size & 0xFF00) | left, kept.x + (kept.flags & 1 ? -p.x - p.wide : p.x), kept.y + (up ? -p.y - p.high : p.y), 0, 0);
+    if (!left) kept.art = 0;
 }
 
 static void sprite(int front, u32 group, u32 number, u32 flags, int left, int top, int sx, int sy)
@@ -281,8 +306,18 @@ static void mars(int front)
         switch (p[0]) {
         case 0: return;
         case 1: case 23: sprite(front, p[1], p[2], p[3], w[2], w[3], (u16)w[4], (u16)w[5]); p += 12; break;
-        case 6: p += 6; break;                              /* shortcut: 6, 13 and 14 are for pictures that fall apart into dots, which are not drawn yet */
-        case 13: case 14: p += 8; break;
+        case 6:                                             /* the camera moves, and what is left of pictures with it */
+            if (front) { kept.x += w[1]; kept.y += w[2]; layer_move(w[1], w[2]); }
+            p += 6;
+            break;
+        case 13:                                            /* a picture falls apart at once */
+            if (front) { struct picture q = whole(find(p[1] << 8 | p[2])); layer_scatter(&q, 0, q.high, w[2], w[3], p[3], 0); }
+            p += 8;
+            break;
+        case 14:                                            /* or line by line */
+            if (front) { kept.art = find(p[1] << 8 | p[2]); kept.flags = p[3]; kept.x = w[2]; kept.y = w[3]; kept.gone = 0; }
+            p += 8;
+            break;
         case 11: p += 4 + 6 * p[3]; break;                  /* a table for command 24, which no run has used */
         case 10:                                            /* a filled shape with three or four corners */
             if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
@@ -294,7 +329,10 @@ static void mars(int front)
             p += 4 + 4 * p[3];
             break;
         case 17: score(front, p); p += p[1] ? 8 : 10; break;
-        case 25: p += 2; break;                             /* shortcut: the round opening at the end of a stage is not drawn, it comes with E6 */
+        case 25:                                            /* the round opening at the end of a stage */
+            if (front && p[1]) { struct picture half = whole(find(81 << 8)), sign = whole(find(81 << 8 | 1)); layer_open(p[1], &half, &sign); }
+            p += 2;
+            break;
         case 26: icons(front, p + 1); p += 4; break;
         default: picture_unknown++; return;
         }
@@ -311,6 +349,7 @@ void picture_sprites(void)
     mars(0);
     genesis();
     mars(1);
+    crumble();
     command[0] = 0x8000;
     COMMANDS[17] = start >> 3;
     building ^= 1;
