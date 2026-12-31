@@ -1,0 +1,45 @@
+# Plan: the translated game code on the Saturn
+
+The owner chose the mixed method on 2026-12-30 (docs/porting.md). This is the order of work that brings it into the playable stage. The present stage (docs/stage.md) stays as it is and playable until the new one is at least as good.
+
+## Why it can work
+
+`FREE=pass build/m68c_check ...` loads the original's memory once and then runs the translated code alone, with only the pads as input. All 37 recordings of `make tours` stay exact to their end, 67,354 passes in all, the longest 2,998 passes or 50 seconds. So does play in `route`, `encounter` and `duo` after the title card.
+
+One bit still comes from the recording: whether the 32X's processor was late in that frame. On the Saturn our own drawing decides it.
+
+## The border between translated and hand-written code
+
+In all 40 recordings the translated code touches the hardware in few places, and it never reads from the video chip.
+
+| What | Original routines | Saturn part, written by hand |
+|---|---|---|
+| Tiles, maps, scroll and Genesis sprites | 8F4000, 8F4084, 8F41B4, 889AD6, 8F50F4 | Copy to VDP2 memory, scroll tables, VDP1 commands |
+| Rare text and tile loads | 8F49B8, 8F49C2, 8F4C2C, 8AFC76, 8AFC98, 8B1F7E, 8ACDD2, 8AABF8 | Same copy routines |
+| Display list for the 32X | 883202, 8819A8 | VDP1 commands, as `make scene` does on the host |
+| 256 colours of the 32X | 8831AE, 8AABB8, 8AB7B0, 882FD6, 8830B8, 883102, 8818AE and four rare ones | Colour memory, with the priority bit |
+| Work given to the SH-2, mostly unpacking art | 882EE0, 8A94A2 | Loader and unpacker |
+| Pads | 8F45E8, 8F45F0 | Saturn pads, both players |
+| Sound requests | 8F6E76, 8F6E72, 8F6EFA | The existing music and effects code |
+
+The original's chips are not imitated at run time. Each routine in the middle column gets a Saturn version that does the same job.
+
+## Steps
+
+Each ends with a check against the original, a frame time and a commit.
+
+- [ ] E1. Video transfers by hand, on the host first: tile memory, maps, scroll and sprite table after each pass equal the original's.
+- [ ] E2. One Saturn program that runs whole passes of the opening stage from a saved state, without a picture: memory equal to the host after each pass, and its time.
+- [ ] E3. Picture: planes, colours, Genesis sprites and the display list, with character art loaded picture by picture (docs/budget.md). Equal stills, as for the present stage.
+- [ ] E4. Pads and sound. From here it can be played, with partner, tether and objects.
+- [ ] E5. Speed: replace the slowest translated parts by hand-written ones until every frame fits. Movement is ready.
+- [ ] E6. Start and end of a stage: title card, results, next stage, loading per zone.
+- [ ] E7. Console test. **Owner**
+
+This covers T1 to T6 and O1 to O8 of TASKS.md in one go. Those rows stay as checks: each is ticked once its part has been seen to work.
+
+## Risks
+
+- **Time.** Translated code needs about 6 to 7 ms of a 16.7 ms frame with two players. Drawing comes on top. The second SH-2 is still free.
+- **Unseen code.** A routine that no recording reached is missing at run time. The program counts and reports such calls. More recordings and play find the rest.
+- **Building.** The generated C comes from the game, so it cannot be in the repository. How a player builds it is open (D2).

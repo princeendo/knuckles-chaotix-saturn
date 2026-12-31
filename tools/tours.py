@@ -62,13 +62,19 @@ def tours(rom):
 
 
 def check(name):
-    """Passes, exact passes and routines missing, for the object half and the player half."""
-    for half, env in (('objects', {}), ('players', {'PLAYERS': '1'})):
+    """Passes, exact passes and routines missing: for the object half and the player half, each pass from recorded memory, then
+    for whole passes that run on alone from the first one with only the pads."""
+    for half, env in (('objects', {}), ('players', {'PLAYERS': '1'}), ('alone', {'FREE': '0'})):
         r = subprocess.run(['build/m68c_check', ROM, f'build/{name}/mid.bin', f'build/{name}/ram.bin'],
                            cwd=ROOT, env=dict(os.environ, **env), capture_output=True, text=True, errors='replace')
         m = re.search(r'(\d+) passes, (\d+) exact in all memory, (\d+) missing', r.stdout)
+        if half == 'alone' and (a := re.search(r'(\d+) passes alone, (?:all exact|then \d+ bytes differ, (\d+) missing)', r.stdout)):
+            yield half, whole, int(a[1]), int(a[2] or 0)
+            continue
         if not m: sys.exit(f'{name} {half}: {r.stdout[-300:]}')
-        yield half, *map(int, m.groups())
+        passes, exact, missing = map(int, m.groups())
+        if half == 'objects': whole = passes
+        yield half, passes, exact, missing
 
 
 def main():

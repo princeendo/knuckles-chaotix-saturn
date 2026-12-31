@@ -1,6 +1,11 @@
 -- Plays a pad recording in MAME's 32X and saves work RAM at the end of every main-loop pass, like tools/trace.sh. Run by tools/mame.py.
 local route, from, to, shift = os.getenv("ROUTE"), tonumber(os.getenv("FROM")), tonumber(os.getenv("TO")), tonumber(os.getenv("SHIFT"))
 local names = {[1] = "B", [2] = "A", [8] = "Start", [0x10] = "Up", [0x20] = "Down", [0x40] = "Left", [0x80] = "Right", [0x100] = "C"}
+-- POKE="first-last:address=value ..." forces bytes of work RAM before a frame, as in tools/trace.sh.
+local pokes = {}
+for a, b, at, value in (os.getenv("POKE") or ""):gmatch("(%d+)-(%d+):(%x+)=(%x+)") do
+    pokes[#pokes + 1] = {tonumber(a), tonumber(b), 0xff0000 | tonumber(at, 16) & 0xffff, tonumber(value, 16)}
+end
 local machine, frame, masks, pads = manager.machine, 0, {}, {}
 for line in io.lines(route) do
     local at, one, two = line:match("^(%d+) (%x+) ?(%x*)")
@@ -39,5 +44,6 @@ done = emu.add_machine_frame_notifier(function()
     frame = frame + 1
     local now = masks[frame - shift]
     if now then for player = 1, 2 do for bit, field in pairs(pads[player]) do field:set_value(now[player] & bit ~= 0 and 1 or 0) end end end
+    for _, p in ipairs(pokes) do if p[1] <= frame and frame <= p[2] then space:write_u8(p[3], p[4]) end end
     if frame == to then ram:close() mid:close() events:close() machine:exit() end
 end)

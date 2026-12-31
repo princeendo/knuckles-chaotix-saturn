@@ -22,6 +22,8 @@ Times are from Mednafen NTSC. The two player figures do not cover the same code,
 | `make tours`: acts 1 to 5 of zones 0 to 4, acts 1 to 4 of zone 5 (training), eight boss scenes | 67,354 of 67,354 | 67,359 of 67,359 |
 | `route`, `encounter`, `duo` without the title card | 8,887 of 8,887 | 8,744 of 8,745 |
 
+- `python3 tools/mame.py tour` repeats all 37 recordings in MAME: 67,288 of 67,288 and 67,293 of 67,293 exact. Two boss fights went another way there and needed four more routines.
+- Every one of these 74 recordings also stays exact to its end when the code runs on alone from the first pass, with only the pads as input. See docs/engine.md.
 - The one other pass holds a byte that `make captures` itself forces (FFE05C, `duo` pass 259).
 - The title card at the start of the last three (20, 20 and 249 passes) runs loops of its own and is not compared.
 - The interrupt skips its work when the SH-2 is still busy with the last frame. The check takes that one bit from the recording. Everything else is computed.
@@ -29,7 +31,7 @@ Times are from Mednafen NTSC. The two player figures do not cover the same code,
 
 **Time of the machine route, two players, no hand-written part.** Objects and display list 2.7 to 3.1 ms, players, camera and background 3.3 to 3.9 ms. Together about 6 to 7 ms of a 16.7 ms frame on one SH-2, before any drawing. The player half was timed once with a temporary build whose memory was not compared.
 
-**Memory.** The 1,717 routines found so far are 1,244 KB with `-O2`, more than one bank of work RAM. One recording uses 157 to 332 KB of them. All recorded acts and bosses of one zone together use 203 to 373 KB, Amazing Arena the most. So code is loaded per zone, like art. Routines that no recording reached are not in these figures.
+**Memory.** The first 1,717 routines found were 1,244 KB with `-O2`, more than one bank of work RAM. One recording uses 157 to 332 KB of them. All recorded acts and bosses of one zone together use 203 to 373 KB, Amazing Arena the most. So code is loaded per zone, like art. Routines that no recording reached are not in these figures.
 
 ## Decision: both
 
@@ -43,6 +45,8 @@ Times are from Mednafen NTSC. The two player figures do not cover the same code,
 - Writes to the video and sound chips are ignored so far. Those parts need Saturn code in any case.
 - 34 instructions are not translated. Most look like data that was read as code.
 - The generated C comes from the game, so it is private like the ROM. A player's own builder would have to make it (D2), and that builder would then need a compiler, or a translator that writes SH-2 code directly.
+
+The next steps are in docs/engine.md.
 
 ## Run it
 

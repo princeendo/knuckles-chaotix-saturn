@@ -43,13 +43,45 @@ static u8 *file(const char *p, size_t *n) {
     fclose(f); return b;
 }
 static void late(int sig) { (void)sig; printf("endless loop near return address %x, a7 %x\n",(unsigned)(ram[cpu.a[7]&0xffff]<<24|ram[(cpu.a[7]+1)&0xffff]<<16|ram[(cpu.a[7]+2)&0xffff]<<8|ram[(cpu.a[7]+3)&0xffff]),cpu.a[7]); for (u32 a=cpu.a[7]; a<0xff0200; a+=2) printf("%02x%02x ",ram[a&0xffff],ram[(a+1)&0xffff]); puts(""); exit(3); }
+static u32 top;
+static void run(const u32 *c) {
+    for (; *c; c++) {
+        if (*c == 0x884dac && (ram[0xc13d] | ram[0xc14d]) & 0x80) continue;        /* Start pressed: the pause waits for interrupts */
+        cpu.a[7] = top; dispatch(*c);
+        busy = 0;                                                   /* idle again by the time the main loop needs it */
+    }
+}
+static const u32 objects[] = {0x891d2a, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x884d58, 0x890438, 0x884dac, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
+/* FREE=pass: memory is loaded once and the code then runs on alone. Only the held buttons, the busy bit and the frame of the
+   interrupt come from the recording. Stops at the first difference. */
+static int run_free(const u8 *end, size_t n, size_t first) {
+    size_t i = first;
+    load(end+i*RECORD,ram);
+    unsigned mode = get16(ram+0xdfde);
+    for (; i+1 < n; i++) {
+        load(end+(i+1)*RECORD,want);
+        if (get16(want+0xdfde) != mode) break;
+        ram[0xffd1] &= 0x7f;
+        held[0] = want[0xc13c]; held[1] = want[0xc14c];
+        busy = get16(ram+0xe006) == get16(want+0xe006);
+        memset(&cpu,0,sizeof cpu);
+        alarm(20);
+        run(players); run(objects);
+        int wrong = 0;
+        for (int a=top & 0xffff; a<65536; a++) if (ram[a] != want[a] && !(a == 0xffd1 && !((ram[a] ^ want[a]) & 0x7f))) { if (wrong++ < 12) printf("pass %zu: %04x %02x/%02x\n",i,a,ram[a],want[a]); }
+        if (wrong || lost_count) { printf("%zu passes alone, then %d bytes differ, %u missing\n",i-first,wrong,lost_count); return 1; }
+    }
+    printf("%zu passes alone, all exact\n",i-first);
+    return 0;
+}
 int main(int argc, char **argv) {
     size_t n, m, k;
     if (argc < 4) return 2; setvbuf(stdout,0,_IOLBF,0);
     signal(SIGALRM,late); alarm(20);                          /* a wait for an interrupt would never end */
     image = file(argv[1],&n); game_rom = image;
     u8 *mid = file(argv[2],&m), *end = file(argv[3],&k);
-    u32 top = image[0]<<24 | image[1]<<16 | image[2]<<8 | image[3];
+    top = image[0]<<24 | image[1]<<16 | image[2]<<8 | image[3];
+    if (getenv("FREE")) return run_free(end,k/RECORD,atoi(getenv("FREE")));
     unsigned passes = 0, exact = 0, other = 0, mode = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
     static unsigned bad[65536], runs[256], kinds[256][64], same;
     clock_t spent = 0;
@@ -70,10 +102,7 @@ int main(int argc, char **argv) {
         memcpy(ram,start,65536);
         memset(&cpu,0,sizeof cpu); cpu.a[7] = top;
         unsigned before = lost_count; clock_t t = clock();
-        static const u32 objects[] = {0x891d2a, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x884d58, 0x890438, 0x884dac, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
-        for (const u32 *c = before_objects ? players : objects; *c; c++) {
-            if (*c == 0x884dac && (ram[0xc13d] | ram[0xc14d]) & 0x80) continue;        /* Start pressed: the pause waits for interrupts */
-            cpu.a[7] = top; dispatch(*c); }
+        run(before_objects ? players : objects);
         spent += clock() - t;
         if (argc > 7 && i/RECORD >= (size_t)atoi(argv[5]) && (i/RECORD - atoi(argv[5])) % atoi(argv[6]) == 0 && (i/RECORD - atoi(argv[5])) / atoi(argv[6]) < (size_t)atoi(argv[7])) printf("crc %08x\n",crc32(ram,65536));
 

@@ -4,7 +4,7 @@ Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 
 **Size:** the objects of all stages take at least 9,200 instructions of 68000 code, the bosses 2,500.
 
-**Now:** one solo stage without enemies plays on a real Saturn. **Next:** the rest of P4, and the translated code in the playable stage.
+**Now:** one solo stage without enemies plays on a real Saturn. **Next:** docs/engine.md, steps E1 to E7, which bring the translated code into the playable stage and cover T1 to T6 and O1 to O8. The rest of P4 goes along with it.
 
 How to read this list:
 
@@ -18,7 +18,7 @@ How to read this list:
 - [x] P1. Inventory of the whole game from the ROM: docs/contents.md. The few **?** marks left are small and belong to their own rows.
 - [x] P2. How the remaining game code is moved over. **The owner chose the mix, 2026-12-30:** machine-made code as the base, hand-written code for movement, drawing, sound and slow parts. See docs/porting.md.
 - [x] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1. Include the item that enlarges a player to fill the screen. Done on paper: docs/budget.md. It fits if character art is loaded picture by picture, and enlarged sprites must be cropped.
-- [ ] P4. Recorded inputs for the rest of the game. `make tours` records the first 30 seconds of 29 acts and eight boss scenes and compares the translated code with them, all exact. Still needed: longer routes to the end of an act, bosses beaten by play, the special stage and menus, and a repeat in MAME.
+- [ ] P4. Recorded inputs for the rest of the game. `make tours` records the first 30 seconds of 29 acts and eight boss scenes and compares the translated code with them, all exact. The same recordings in MAME are exact too. Still needed: longer routes to the end of an act, bosses beaten by play, the special stage and menus.
 
 ## T. Two players and the tether, the heart of the game
 
