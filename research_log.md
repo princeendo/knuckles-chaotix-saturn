@@ -438,4 +438,6 @@ Checked: all 37 recordings exact on the host with the new split, eight boss scen
 
 Zones 1 and 3 need 81 and 76 pages of game data, more than there was room for, and did not load. Up to 72 pages stay in high work RAM, the rest goes to low work RAM. Left free: 12,916 and 8,656 bytes.
 
-Chevoz NTSC, 3,000 passes with seed 3: all seven scenes of zones 0 to 4 end with the same memory as on the host, no routine missing. **The test still counts them as failed, rightly:** the pictures are not complete. `no_art` up to 77,464 in zones 0, 1, 3 and 4, unknown drawing commands in all, up to 4,400 (zone 3). Late fields 7 to 92, longest pass 21 to 251 ms, and one song dropped in each scene of zone 2. Five ordinary acts, one per zone, 1,500 passes: equal. Mednafen not run.
+Chevoz NTSC, 3,000 passes with seed 3: all seven scenes of zones 0 to 4 end with the same memory as on the host, no routine missing. **The test still counts them as failed, rightly:** the pictures are not complete. `no_art` up to 77,464 in zones 0, 1, 3 and 4, unknown drawing commands in all, up to 4,400 (zone 3). Late fields 7 to 92, longest pass 21 to 251 ms, and one song dropped in each scene of zone 2. Mednafen not run.
+
+Ordinary acts, 1,500 passes with seed 5: 0-1, 1-3, 2-4, 3-2, 4-3 and 5-1 equal to the host, nothing missing, late fields 1, 19, 1, 0, 45 and 0. **Correction:** the first version of this entry, commit b28cca4, said five acts had passed when only 0-1 had run. The host had stopped at 1-3 because the pair given, 5, is not a character. The others ran after that commit.
