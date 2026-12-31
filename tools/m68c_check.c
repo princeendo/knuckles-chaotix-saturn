@@ -20,12 +20,29 @@ static u32 tell[64]; static int told, busy_passes;
 enum { VIDEO = 65536 + 256 };
 static u16 shown[VIDEO/2], *seen;
 void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
-void game_list(u32 a, u32 v) { (void)a; (void)v; }
+/* Display lists, walked as saturn/engine/picture.c does, to find commands that it does not know. */
+static u8 list[2048]; static u32 list_size, other[256]; static u8 icons[3];
+static void list_end(void) {
+    for (u32 p=0; p<list_size && list[p];) {
+        int c = list[p];
+        static const u8 size[32] = {[1]=12,[6]=6,[10]=4,[11]=4,[13]=8,[14]=8,[17]=10,[23]=12,[25]=2,[26]=4};
+        if (!other[c]++ && getenv("LISTS")) { printf("list command %d:",c); for (int i=0; i<28; i++) printf(" %02x",list[p+i]); puts(""); }
+        if (c > 26 || !size[c]) break;
+        if (c == 26) for (int i=1; i<4; i++) icons[i-1] |= list[p+i];
+        p += c == 10 ? 4+4*list[p+3] : c == 11 ? 4+6*list[p+3] : c == 17 && list[p+1] ? 8 : size[c];
+    }
+    list_size = 0;
+}
+void game_list(u32 a, u32 v) {
+    if (a == 0xa15110) list_end();
+    else if (list_size < sizeof list) { list[list_size++] = v>>8; list[list_size++] = v; }        /* words */
+}
 static u32 asked[256];
 void game_sound(int n) { asked[n & 255]++; }
 void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
 void missing(u32 a) { game_lost = a; game_lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
-static u32 crc32(const u8 *p, u32 n) { u32 c = ~0u; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
+static u32 crc_more(u32 c, const u8 *p, u32 n) { c = ~c; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
+static u32 crc32(const u8 *p, u32 n) { return crc_more(0,p,n); }
 static u32 load(const u8 *r, u8 *to) { for (int i=0; i<65536; i++) to[i] = r[4+(i^1)]; return r[0] | r[1]<<8 | r[2]<<16 | (u32)r[3]<<24; }
 static u8 *file(const char *p, size_t *n) {
     FILE *f = fopen(p,"rb"); u8 *b;
@@ -82,8 +99,9 @@ static int roam(const u8 *end, size_t first) {
     load(end+first*RECORD,ram);
     unsigned mode = get16(ram+0xdfde), i = 0, starts = 0;
     srandom(seed);
+    FILE *log = getenv("LOG") ? fopen(getenv("LOG"),"wb") : NULL;    /* for tools/play.py: two pad bytes for each pass, then a CRC over every 64th memory */
+    u32 crc = 0;
     for (; i < passes && !game_lost_count; i++) {
-        if (game_left) { printf("left at pass %u, mode %04x\n",i,get16(ram+0xdfde)); load(end+first*RECORD,ram); game_left = 0; starts++; }
         for (int p=0; p<2; p++) if (!left[p]--) {               /* Start A C B Right Left Down Up: mostly to one side, often a button */
             static const u8 ways[] = {8,8,8,8,8,4,4,4,0,2,1,9,10,6}, buttons[] = {0,0,0,16,16,32,64,48};
             game_held[p] = (random() % 5 && seed & 1 ? 8 : ways[random() % sizeof ways]) | buttons[random() % sizeof buttons];
@@ -92,8 +110,14 @@ static int roam(const u8 *end, size_t first) {
         memset(&cpu,0,sizeof cpu);
         alarm(20);
         game_interrupt(); game_players(); game_objects();
+        if (log) fwrite(game_held,2,1,log);
+        if (game_left) { printf("left at pass %u, mode %04x\n",i,get16(ram+0xdfde)); load(end+first*RECORD,ram); game_left = 0; starts++; }
+        if (!(i + 1 & 63)) { ram[0xffd1] &= 0x7f; crc = crc_more(crc,ram+STACK,65536-STACK); }
     }
+    if (log) { u8 c[4] = {crc>>24,crc>>16,crc>>8,crc}; fwrite(c,4,1,log); fclose(log); }
     for (int n=0; n<256; n++) if (asked[n]) printf("sound %02x\n",n);
+    for (int c=0; c<256; c++) if (other[c]) printf("list command %d: %u\n",c,other[c]);
+    printf("icons %02x %02x %02x\n",icons[0],icons[1],icons[2]);
     printf("roamed %u passes, %u starts, mode %04x to %04x, player at %d %d\n",i,starts,mode,get16(ram+0xdfde),get16(ram+get16(ram+0xe034)+8),get16(ram+get16(ram+0xe034)+12));
     return game_lost_count != 0;
 }

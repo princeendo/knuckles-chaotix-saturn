@@ -24,7 +24,6 @@ static const struct art *art;
 static u16 scroll[64], list[2][LIST], shown[256];
 static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
-static struct { u8 group, number, flags, shown; int16_t x, y; } kept;
 static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
 
 static void pattern(int plane, u32 cell, u32 n)
@@ -261,16 +260,30 @@ static void score(int front, const u8 *p)
     display(front, p[1] ? 32 : 48, count <= 0 && lists & 32 ? none : rings, &count);
 }
 
+/* Small pictures along the lower edge, as at SDRAM 0x600356A: three for each player, then six from the right. */
+static void icons(int front, const u8 *p)
+{
+    static const int16_t place[2][3] = {{56, 40, 24}, {264, 280, 296}};
+    static const u8 more[] = {19, 8, 11, 7, 10, 20};
+    for (int i = 0; i < 2; i++) {
+        if (p[i] & 1) sprite(front, 18, 9, 0, place[i][0], 208, 256, 256);
+        if (p[i] >> 1 & 7) sprite(front, 18, 20 + (p[i] >> 1 & 7), 0, place[i][1], 208, 256, 256);
+        if (p[i] >> 4 & 3) sprite(front, 18, 13 + (p[i] >> 4 & 3), 0, place[i][2], 208, 256, 256);
+    }
+    for (int i = 0; i < 6; i++) if (p[2] >> i & 1) sprite(front, 18, more[i], 0, 216 - 16 * i, 208, 256, 256);
+}
+
 static void mars(int front)
 {
     const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
-    if (kept.shown) sprite(front, kept.group, kept.number, kept.flags, kept.x, kept.y, 256, 256);
     while (p < end) {
         const int16_t *w = (const int16_t *)p;
         switch (p[0]) {
-        case 0: p += 2; break;
+        case 0: return;
         case 1: case 23: sprite(front, p[1], p[2], p[3], w[2], w[3], (u16)w[4], (u16)w[5]); p += 12; break;
-        case 6: if (!front) { kept.x += w[1]; kept.y += w[2]; } p += 6; break;
+        case 6: p += 6; break;                              /* shortcut: 6, 13 and 14 are for pictures that fall apart into dots, which are not drawn yet */
+        case 13: case 14: p += 8; break;
+        case 11: p += 4 + 6 * p[3]; break;                  /* a table for command 24, which no run has used */
         case 10:                                            /* a filled shape with three or four corners */
             if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
                 volatile uint16_t *c = command;
@@ -280,12 +293,9 @@ static void mars(int front)
             }
             p += 4 + 4 * p[3];
             break;
-        case 14:                                            /* stays from the next picture on and moves with the camera */
-            if (front) { kept.group = p[1]; kept.number = p[2]; kept.flags = p[3]; kept.x = w[2]; kept.y = w[3]; kept.shown = 1; }
-            p += 8;
-            break;
         case 17: score(front, p); p += p[1] ? 8 : 10; break;
-        case 26: return;
+        case 25: p += 2; break;                             /* shortcut: the round opening at the end of a stage is not drawn, it comes with E6 */
+        case 26: icons(front, p + 1); p += 4; break;
         default: picture_unknown++; return;
         }
     }

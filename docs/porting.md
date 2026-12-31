@@ -61,4 +61,6 @@ build/m68c_check local/ju.32x build/m-duo/mid.bin build/m-duo/ram.bin 0         
 PLAYERS=1 build/m68c_check local/ju.32x build/m-duo/mid.bin build/m-duo/ram.bin 0   # players
 ```
 
-`tools/objects.py` times it on the SH-2. It also needs a list of the routines and data a recording uses (build/hit), which a private script makes. shortcut: move that script into tools/ if this route is chosen.
+`tools/objects.py` times it on the SH-2. It also needs a list of the routines and data a recording uses (build/hit).
+
+`python3 tools/cover.py OUT recording ... --seeds 300` makes that list. It plays the recordings, then goes on from their start with made-up buttons, and adds each routine that is missing to the translation until none is left. A routine that nobody has reached yet stops the pass it is called in and is counted on the report screen. Few seeds are not enough: in zone 0, 24 seeds for each act found nothing missing, 100 found eight more routines, 300 one more.

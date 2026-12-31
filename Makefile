@@ -42,6 +42,9 @@ song: music
 	uv run --no-project --with numpy python tools/bank.py
 stage:
 	uv run --no-project --with numpy python tools/stage.py
+play:
+	cc -O2 -Itools -w build/objects.c tools/m68c_check.c -o build/m68c_check
+	uv run --no-project --with numpy python tools/play.py
 crosscheck:
 	uv run --no-project --with numpy python tools/stage.py --host
 	python3 tools/mame.py

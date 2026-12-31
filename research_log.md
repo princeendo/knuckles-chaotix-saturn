@@ -315,3 +315,18 @@ With the picture, `duo` runs 340 passes in 340 fields and act-31 400 in 400, in 
 **Free play on the host, 2026-12-30 (E4, first part):** `FREE=0 ROAM=seed,passes build/m68c_check ...` runs the game's code with made-up buttons for both players and compares nothing. It finds routines that no recording reached. In zone 0, acts 1 to 5 with 24 seeds each and 20,000 passes, 2.4 million passes: twelve routine addresses were missing and were added, then none, and no endless loop. A first run hung in most cases. That was the main loop of the game's modes at 883262, to which a stage jumps when it ends or starts again. It is now caught by hand (`game_left` in saturn/engine/game.c), and the program must load the next stage itself. All 37 PicoDrive recordings stay exact after the change (67,354 and 67,359 passes, and alone). The MAME ones were deleted before and not repeated. Sound requests now reach the program as a number, which nothing plays yet.
 
 The art tables are ready for a whole stage: each picture is stored once for both halves of the colours, and all art that the original leaves in its cartridge is loaded when first shown. The five stills give the same counts of differing pixels as before (86, 273, 0, 155, 314), Chevoz only.
+
+**Playable act with the original's code, 2026-12-30 (E4):** `saturn/play` and `tools/play.py` (`make play`). It starts act 1 of zone 0 after the title card. All art of the act's groups is on the disc, 626 pictures: 210 KB stay in sprite memory, 570 KB lie in low work RAM and are loaded when shown. Free memory at link time: 218 KB high (stacks and heap come out of it), 96 KB low.
+
+| Run with made-up buttons, seed 0, 5,400 passes | Memory (CRC of every 64th pass) | Passes late | Worst pass but for the restart |
+|---|---|---:|---|
+| Chevoz NTSC | equal to the host | see below | 16.0 ms (seed 1, 1,200 passes) |
+| Mednafen NTSC | equal | see below | 14.1 ms (seed 1) |
+| Mednafen PAL | equal | see below | 14.2 ms (seed 1) |
+
+The program counts fields from its start, some of them before the first pass and while the act starts again, so single late passes are not known from this. 5,573 fields for 5,400 passes in Mednafen, with a restart of about 0.1 s in it. Song 05 matches the original's at 0.93 (bands within 1.5 dB), measured while effects play over it. Live pads through Chevoz's controllers work for both players. Nobody has played it yet, and no console has run it.
+
+Corrections and findings:
+- The entry above says that no routine was missing after 24 seeds for each act of zone 0. More seeds found nine more: eight with 100, one with 300 (30 million passes in all). `tools/cover.py` now does this search. Rare ones may still be missing.
+- Display list command 0 ends the list. Command 26 does not, it draws small pictures along the lower edge. Commands 13 and 14 make a picture crumble into dots (particle code at SDRAM 0x60029BC to 0x6002DE0). That answers how a stored sprite ends (0x6002C0A). Before this a broken item box would have stayed on the screen for good. Command 25 opens a round picture over the stage at its end. These effects are skipped for now.
+- The first long run failed because an unknown command (25) ended the list, 255 passes before the act's end. The host check now walks the lists too and prints which commands occur.

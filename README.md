@@ -21,6 +21,7 @@ Start with [results and compatibility](research_log.md) and [next steps](TASKS.m
 | `make music` | The replay requirements. Records every song and sound effect, about 350 MB, private |
 | `make song` | `make music`, the Mednafen requirements and [uv](https://docs.astral.sh/uv/), which fetches numpy. Private |
 | `make stage` | `make captures`, `make music` and the requirements of `make song`. Private |
+| `make play` | The requirements of `make stage`, and the private recordings and lists that [engine](docs/engine.md) and [porting](docs/porting.md) describe. Private |
 | `make crosscheck` | The `make stage` requirements without Janus, MAME 0.289, and your own `32x_g_bios.bin`, `32x_m_bios.bin` and `32x_s_bios.bin` in `local/mame/32x` |
 | `make audio`, `make bench` | The Mednafen requirements. Synthetic data only |
 
@@ -86,6 +87,7 @@ make mednafen
 - `make scene` draws captured stage frames with VDP2 and VDP1, and fails if a picture differs from the original by more than 128 pixels or VDP2 lacks a read.
 - `make song` converts all 41 songs and 68 effects to sampled instruments, plays them in Chevoz and Mednafen, and fails if one differs too much from its recording. Allow 45 minutes. The disc is `build/song-ntsc/song.cue`: left and right choose a song, up and down an effect, A plays it.
 - `make stage` builds the playable stage, replays five recordings in Chevoz and Mednafen, NTSC and PAL, and fails if movement, rings, sound timing or a picture differs. Allow 20 minutes. The disc is `build/stage-ntsc/stage.cue`: the D-pad moves, A, B and C are the original's buttons with C to jump, Start pauses.
+- `make play` builds one act that runs the original's own translated code with two pads, song and effects, and compares a run with made-up buttons with the host in both emulators. Allow 15 minutes. The disc is `build/play-any/play.cue`. Start pauses, L, R and Start together show a report.
 - `make crosscheck` plays the recordings in MAME and checks movement, rings and sound requests against that second emulator.
 - `make bench` times VDP1, VDP2 and software drawing.
 

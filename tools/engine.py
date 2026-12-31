@@ -68,6 +68,18 @@ def picture(here, rom):
     return layout(m, Genesis(c), rows), rows, textures, struct.pack('>256H', *m.palette)
 
 
+def code(out, rom, *names):
+    """Translates the routines that build/hit lists for the names to out/code.c. Returns assembly text with the game's data pages they read."""
+    hits = {tuple(l.split()) for n in names for l in Path(f'build/hit/{n}.txt').read_text().splitlines()}
+    (out/'only').write_text(''.join(f'{a}\n' for k, a in sorted(hits) if k == 'F'))
+    subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', out/'code.c',
+                    *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, ONLY=str(out/'only')), check=True, stdout=subprocess.DEVNULL)
+    pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
+    (out/'pages.bin').write_bytes(b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in pages))
+    table = '\n'.join(f'.long pages + {pages.index(p) * 4096}' if p in pages else '.long 0' for p in range(0x180))
+    return f'.align 4\npages: .incbin "{(out/"pages.bin").resolve()}"\n.global game_page, _game_page\n.align 4\ngame_page:\n_game_page:\n{table}\n'
+
+
 def main():
     name, first = sys.argv[1], int(sys.argv[2])
     here = Path('build') / name
@@ -85,20 +97,14 @@ def main():
     for f, data in (('cells', video[:65536]), ('colours', video[65536:65664]), ('scroll', video[65664:]), ('mars', mars), ('layout', where),
                     ('arts', rows), ('textures', b''.join(textures) if hold else b'\0\0')): (OUT/f'{f}.bin').write_bytes(data)
     print(f'{len(rows) // 16} pictures, {len(textures[0])} bytes stay, {len(textures[1])} are loaded')
-    hits = [l.split() for l in Path(f'build/hit/{name.removeprefix("m-")}.txt').read_text().splitlines()]
-    (OUT/'only').write_text(''.join(f'{a}\n' for k, a in hits if k == 'F'))
-    subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', OUT/'code.c',
-                    *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, ONLY=str(OUT/'only')), check=True, stdout=subprocess.DEVNULL)
-    pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
-    (OUT/'pages.bin').write_bytes(b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in pages))
-    table = '\n'.join(f'.long pages + {pages.index(p) * 4096}' if p in pages else '.long 0' for p in range(0x180))
+    pages = code(OUT, rom, name.removeprefix('m-'))
     parts = {'start_ram': 'ram', 'start_cells': 'cells', 'passes': 'passes', 'start_colours': 'colours', 'start_scroll': 'scroll',
              'start_mars': 'mars', 'layout': 'layout', 'arts': 'arts', 'textures': 'textures'}
     text = '.section .rodata\n' + ''.join(f'.align 4\n.global {n}, _{n}\n{n}:\n_{n}: .incbin "{(OUT/f).resolve()}.bin"\n' for n, f in parts.items())
     count = (OUT/'passes.bin').stat().st_size // 12
-    text += f'.align 4\n.global pass_count, _pass_count, game_page, _game_page\npass_count:\n_pass_count: .long {count}\n'
+    text += f'.align 4\n.global pass_count, _pass_count\npass_count:\n_pass_count: .long {count}\n'
     for n, v in (('hold', hold), ('texture_bytes', len(textures[0]) if hold else 0), ('loaded_bytes', len(textures[1]) if hold else 0)): text += f'.align 4\n.global {n}, _{n}\n{n}:\n_{n}: .long {v}\n'
-    text += f'.align 4\npages: .incbin "{(OUT/"pages.bin").resolve()}"\n.align 4\ngame_page:\n_game_page:\n{table}\n'
+    text += pages
     (OUT/'data.S').write_text(text)
     if hold:
         d = build('engine', 'ntsc', CODE=OUT/'code.c', DATA=OUT/'data.S')
