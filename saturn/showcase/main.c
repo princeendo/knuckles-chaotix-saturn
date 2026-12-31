@@ -48,8 +48,46 @@ static const char *const exhibits[][3]={
  {"SKY LAB","224 LINES   448 BYTES","ONE BACKDROP COLOR PER LINE"}
 };
 static const int stops[][6]={{3,13,26,19,28,30},{6,9,23,25,22,19},{8,5,19,31,17,8},{5,3,13,19,12,12},{1,2,7,7,8,16}};
+#ifdef PRIVATE_STILLS
+#include "comparison.h"
+
+/* Independent 8-bit layer in A1. Menu uses A0. Each map occupies 16 KiB. */
+static void still_init(void)
+{
+    const vdp2_vram_t base = MAP + 0x4000;
+    const vdp2_scrn_normal_map_t map = {.base_addr={base,base,base,base}};
+    const vdp2_scrn_cell_format_t fmt = {
+        .scroll_screen=VDP2_SCRN_NBG1, .ccc=VDP2_SCRN_CCC_PALETTE_256,
+        .char_size=VDP2_SCRN_CHAR_SIZE_1X1, .pnd_size=2,
+        .plane_size=VDP2_SCRN_PLANE_SIZE_1X1, .cpd_base=VDP2_VRAM_ADDR(1,0),
+        .palette_base=VDP2_CRAM_ADDR(256)
+    };
+    const vdp2_vram_cycp_t reads = {.pt={{.raw=0xFFFF4FFF},{.raw=0xFFFFF55F},
+                                        {.raw=0x01FFFFFF},{.raw=0xFFFFFFFF}}};
+    vdp2_scrn_cell_format_set(&fmt,&map);
+    vdp2_vram_cycp_set(&reads);
+    vdp2_scrn_priority_set(VDP2_SCRN_NBG1,3);
+    volatile uint16_t *dst=(volatile uint16_t *)VDP2_VRAM_ADDR(1,0);
+    for(unsigned i=0;i<sizeof tiles/sizeof tiles[0];i++) dst[i]=tiles[i];
+    volatile uint32_t *names=(volatile uint32_t *)base;
+    for(int y=0;y<28;y++) for(int x=0;x<40;x++)
+        names[y*64+x]=(16u<<16) | (4096+2*(40*y+x));
+}
+#endif
+
 static void paint(void)
 {
+#ifdef PRIVATE_STILLS
+    if(screen==4){
+        volatile uint16_t *colors=(volatile uint16_t *)VDP2_CRAM_ADDR(256);
+        vdp2_tvmd_vblank_in_next_wait(1);
+        for(unsigned i=0;i<sizeof palettes[0]/sizeof palettes[0][0];i++)
+            colors[1+i]=palettes[page][i];
+        vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG1);
+        return;
+    }
+    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
+#endif
     int t=screen==2?phase:mode*2;
     const int *v=stops[t];
     for(int y=0;y<224;y++){
@@ -79,6 +117,10 @@ static void paint(void)
             box(x,y,4,32,i==mode?6:4);
             text(x+15,y+9,names[i],2,i==mode?1:2);
         }
+#ifdef PRIVATE_STILLS
+        text(20,175,"C   BOTANIC BASE    LEFT RIGHT   CHANGE",1,4);
+        text(20,186,"ORIGINAL   SUNSET   NIGHT       B   BACK",1,3);
+#endif
         text(20,196,"D PAD   MOVE       A OR START   OPEN",1,2);
     }else if(screen==2){
         text(18,164,flat?"FLAT SKY":"LINE COLOR",1,4);
@@ -119,6 +161,9 @@ void main(void)
     volatile uint16_t *pal=(volatile uint16_t *)VDP2_CRAM_ADDR(0);
     const uint16_t colors[]={0,0x1821,0x7fff,0x2f9f,0x73ce,0x34c4,0x21df};
     for(int i=0;i<7;i++)pal[i]=colors[i];
+#ifdef PRIVATE_STILLS
+    still_init();
+#endif
     paint(); vdp2_tvmd_display_set();
     unsigned old=0;
     for(;;){
@@ -129,12 +174,16 @@ void main(void)
             smpc_peripheral_digital_port(i,&d);
             if(d.connected) held|=(d.pressed.button.up||d.pressed.button.left)
               |(d.pressed.button.down||d.pressed.button.right)<<1
-              |(d.pressed.button.a||d.pressed.button.start)<<2|d.pressed.button.b<<3;
+              |(d.pressed.button.a||d.pressed.button.start)<<2|d.pressed.button.b<<3|d.pressed.button.c<<4;
         }
         unsigned edge=held&~old; old=held;
         if(edge){
             int step=(edge&2)?1:(edge&1)?-1:0;
             if(edge&8){screen=0;flat=0;}
+#ifdef PRIVATE_STILLS
+            else if(!screen && (edge&16)){screen=4;page=0;}
+            else if(screen==4)page=(page+3+((edge&4)?1:step))%3;
+#endif
             else if(!screen){mode=(mode+step+3)%3;if(edge&4){screen=mode+1;page=0;}}
             else if(screen==2){phase=(phase+step+5)%5;if(edge&4)flat^=1;}
             else if(screen==3)page=(page+step+6)%6;

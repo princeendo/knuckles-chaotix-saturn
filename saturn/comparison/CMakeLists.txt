@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.21)
+project(comparison LANGUAGES C CXX ASM)
+find_package(Janus 0.1 REQUIRED)
+set(AREAS JTUBKAEL CACHE STRING "IP.BIN area codes")
+if(NOT EXISTS "${MEDIA}/comparison.h")
+    message(FATAL_ERROR "Use tools/comparison.py to prepare the private stills")
+endif()
+saturn_add_disc(comparison SOURCES ../showcase/main.c
+    IP_TITLE "BOTANIC BASE STUDY" IP_AREAS ${AREAS})
+target_compile_options(comparison PRIVATE -O2)
+target_compile_definitions(comparison PRIVATE PRIVATE_STILLS)
+target_include_directories(comparison PRIVATE "${MEDIA}")

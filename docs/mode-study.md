@@ -57,3 +57,11 @@ Set JANUS_ROOT as in the README and run `python3 tools/showcase.py` from the rep
 - This version uses a 35,840-byte foreground buffer and a separate 448-byte RGB1555 table. A screen change redraws the tiles. This is a standalone menu budget, not a per-frame gameplay benchmark.
 
 Run `python3 tools/showcase.py --test` for Chevoz captures (menu, sky, flat, museum and back) and Mednafen no-cart boot checks. Inspect the captures in build/showcase-any. The latter checks read a live main-loop counter and menu state from regional autosaves. They do not test controller input. Physical testing and integration into G2/G7 remain open.
+
+## Private Botanic Base comparison
+
+The optional build adds a shortcut to the existing menu. Open comparison.cue with comparison.iso beside it. Press C at the menu for Original. Right or A advances to Sunset, then Night, then Original. Left reverses the order. B returns to the menu. Both pads work. No overlay obscures the stills.
+
+With JANUS_ROOT set and the three private [Act 1 trial](zone-study.md) captures available, run `python3 tools/comparison.py --test`. It reads the stock, dusk and night Chevoz PNGs named botanic-1-{stock,dusk,night}.png in local/studies. It writes build/botanic-comparison.zip. Keep the package, generated header and screenshots private. The ordinary `tools/showcase.py` build has no dependency on those inputs.
+
+The three 320 by 224 renders share 72 distinct color triples. The builder assigns one index to each triple, reserves zero and packs one 71,680-byte tiled picture. NBG1 reads the tiles from A1. Changing views writes 72 palette words during vertical blank. There is no disc access between views. This is a static comparison, separate from the live lighting trial.
