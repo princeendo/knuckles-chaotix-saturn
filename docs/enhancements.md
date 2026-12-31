@@ -28,4 +28,4 @@ Use only owner-supplied material. Keep inputs and derived files in `local/` or `
 3. For each action record whether the prototype shows it in play, contains unused art, lacks it or leaves it unknown. Check frame order, timing, origins and hand positions separately. A sheet alone cannot establish playback timing.
 4. Report coverage by character and role, listing gaps and unknowns. Estimate artwork, animation integration and gameplay work separately. State what remains untested on Saturn.
 
-No prototype material has been reviewed for X1. Published sprite descriptions are leads only.
+See the [prototype audit](prototype-audit.md) for measured coverage and the remaining C1 comparison.
