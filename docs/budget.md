@@ -43,8 +43,8 @@ The Genesis has 64 KB of video memory in all, and the Saturn uses the same cells
 | High, 1,024 KB | KB | |
 |---|---:|---|
 | System, stacks, the playable stage's program and 64 KB of level data | 281 | Measured |
-| Machine-made code, if P2 chooses it | 263 | Measured for the routines one recording uses. A whole stage needs more |
-| **Spare** | **480** | |
+| Machine-made code of one zone, largest | 373 | Measured for all routines that the recordings of a zone use. Unrecorded parts add to it |
+| **Spare** | **370** | |
 
 | Low, 1,024 KB | KB | |
 |---|---:|---|
@@ -54,7 +54,7 @@ The Genesis has 64 KB of video memory in all, and the Saturn uses the same cells
 | Effect data | 27 | Measured |
 | **Spare** | **156** | About 330 with packed characters |
 
-All machine-made code together is about 900 KB, so it must load by stage. Level maps and tables that the original reads straight from its cartridge are not counted. The recordings touch at most 42 pages of 4 KB of them, 168 KB, which fits in either bank.
+All machine-made code found so far is 1,244 KB, so it must load by zone. Level maps and tables that the original reads straight from its cartridge are not counted. The recordings of one zone touch at most 54 pages of 4 KB of them, 216 KB. That fits in high work RAM, or in low work RAM only with packed characters.
 
 ## Sound memory
 

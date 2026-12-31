@@ -4,7 +4,7 @@ Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 
 **Size:** the objects of all stages take at least 9,200 instructions of 68000 code, the bosses 2,500.
 
-**Now:** one solo stage without enemies plays on a real Saturn. **Next:** the owner's choice in P2, then P4.
+**Now:** one solo stage without enemies plays on a real Saturn. **Next:** the rest of P4, and the translated code in the playable stage.
 
 How to read this list:
 
@@ -16,9 +16,9 @@ How to read this list:
 ## P. Plan with facts
 
 - [x] P1. Inventory of the whole game from the ROM: docs/contents.md. The few **?** marks left are small and belong to their own rows.
-- [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1. Both tried and compared, see docs/porting.md. It recommends a mix. Waiting for the choice.
+- [x] P2. How the remaining game code is moved over. **The owner chose the mix, 2026-12-30:** machine-made code as the base, hand-written code for movement, drawing, sound and slow parts. See docs/porting.md.
 - [x] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1. Include the item that enlarges a player to fill the screen. Done on paper: docs/budget.md. It fits if character art is loaded picture by picture, and enlarged sprites must be cropped.
-- [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. `make tours` records act 1 of zones 0 to 5 with one shared route that covers only its first part. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
+- [ ] P4. Recorded inputs for the rest of the game. `make tours` records the first 30 seconds of 29 acts and eight boss scenes and compares the translated code with them, all exact. Still needed: longer routes to the end of an act, bosses beaten by play, the special stage and menus, and a repeat in MAME.
 
 ## T. Two players and the tether, the heart of the game
 

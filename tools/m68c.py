@@ -1,7 +1,7 @@
 """Translate 68000 routines of a user-supplied ROM to C, for the comparison in docs/porting.md. The output holds code made from
 the game: build/ only, never commit it.
 
-Usage: uv run --no-project --with capstone --python 3.12 python tools/m68c.py local/ju.32x out.c 891D30 [more routine addresses]
+Usage: uv run --no-project --with capstone --python 3.12 python tools/m68c.py local/ju.32x out.c 891D2A [more routine addresses]
 ONLY=file keeps the routines listed there, one address a line, and leaves the rest as stubs.
 HAND="address ..." leaves out routines that are written by hand elsewhere.
 Each routine becomes one C function. Calls push their return address, so code that drops it to skip its caller still works.

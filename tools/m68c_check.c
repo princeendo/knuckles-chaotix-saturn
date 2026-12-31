@@ -14,7 +14,9 @@ static u8 ram[65536], want[65536], start[65536], *image;
 u8 *work_ram = ram; const u8 *game_rom;
 static u32 lost, tell[64]; static int told; static unsigned lost_count;
 /* 32X colours read back what was written, because the game checks. The pads are three-button pads that hold the recorded
-   buttons. Everything else reads 0: buses granted, SH-2 idle. */
+   buttons. The SH-2 is busy where the recording shows that the interrupt at 8831AE skipped its work (no count at FFE006).
+   Everything else reads 0: buses granted. */
+static int busy, busy_passes;
 static u8 colours[512], held[2], select_line[2];
 u32 io_read(u32 a, int size)
 {
@@ -23,7 +25,7 @@ u32 io_read(u32 a, int size)
         int p = a == 0xa10005, b = ~held[p];                      /* held: Start A C B Right Left Down Up */
         return select_line[p] ? 0x40 | (b & 0x3f) : (b >> 2 & 0x30) | (b & 3);
     }
-    return 0;
+    return a == 0xa15120 ? busy : 0;
 }
 void io_write(u32 a, u32 v, int size)
 {
@@ -48,7 +50,7 @@ int main(int argc, char **argv) {
     image = file(argv[1],&n); game_rom = image;
     u8 *mid = file(argv[2],&m), *end = file(argv[3],&k);
     u32 top = image[0]<<24 | image[1]<<16 | image[2]<<8 | image[3];
-    unsigned passes = 0, exact = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
+    unsigned passes = 0, exact = 0, other = 0, mode = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
     static unsigned bad[65536], runs[256], kinds[256][64], same;
     clock_t spent = 0;
     int before_objects = getenv("PLAYERS") != 0;      /* the first half of the pass instead, from ram.bin to mid.bin, with the interrupt between them */
@@ -61,10 +63,14 @@ int main(int argc, char **argv) {
             start[0xffd1] &= 0x7f;                              /* saved as the main loop clears it, before the write */
             held[0] = want[0xc13c]; held[1] = want[0xc14c];
         } else load(end+next*RECORD,want);
+        /* The routines below are the stage's main loop. Once the game changes its mode, another loop runs. */
+        if (!i) mode = get16(start+0xdfde);
+        if (get16(start+0xdfde) != mode || get16(want+0xdfde) != mode) { other++; continue; }
+        busy = before_objects && get16(start+0xe006) == get16(want+0xe006); busy_passes += busy;
         memcpy(ram,start,65536);
         memset(&cpu,0,sizeof cpu); cpu.a[7] = top;
         unsigned before = lost_count; clock_t t = clock();
-        static const u32 objects[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x884d58, 0x890438, 0x884dac, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
+        static const u32 objects[] = {0x891d2a, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x884d58, 0x890438, 0x884dac, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
         for (const u32 *c = before_objects ? players : objects; *c; c++) {
             if (*c == 0x884dac && (ram[0xc13d] | ram[0xc14d]) & 0x80) continue;        /* Start pressed: the pause waits for interrupts */
             cpu.a[7] = top; dispatch(*c); }
@@ -84,6 +90,8 @@ int main(int argc, char **argv) {
     }
     printf("%u passes, %u exact in all memory, %u missing (last %x), %.1f us per pass on the host\n",passes,exact,lost_count,lost,1e6*spent/CLOCKS_PER_SEC/(passes?passes:1));
     for (int a=0, c=0; a<65536 && c<4000; a++) if (bad[a]) { int b = a; while (b<65535 && bad[b+1]) b++; printf("  %04x-%04x %u\n",a,b,bad[a]); a = b; c++; }
+    printf("%u passes in another game mode left out\n",other);
+    printf("%d passes with the SH-2 busy\n",busy_passes);
     printf("%u passes left the players' memory as it was\n",same);
     for (int k=0; k<256; k++) if (runs[k]) {
         printf("%s %3x: %6u updates",k < 220 ? "kind" : "list 2 kind",k < 220 ? k*4 : (k-220)*4,runs[k]);

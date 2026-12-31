@@ -30,7 +30,7 @@ void user_init(void) { }
 
 void main(void)
 {
-    static const u32 calls[CALLS] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c};
+    static const u32 calls[CALLS] = {0x891d2a, 0x8aab82, 0x880e18, 0x8f4b5c};
     result.magic = 0x4B434F42;
     result.pal = *(volatile uint16_t *)VDP2(TVSTAT) & 1;
     cpu_perf_init();
