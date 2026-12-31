@@ -394,3 +394,7 @@ New display list commands: 9 is a line (zone 2), 15 colours behind everything by
 Failed on the way: blocks linked without the 0x06000000 of the program, zone 1's pictures for VDP1 memory (244 KB) did not fit beside the characters while passing through, three zones had up to 27 KB more of them than VDP1 memory holds (the largest that fit a small slot are loaded one by one now), and the round opening's pictures were missing because its command does not name them.
 
 Open: 13 KB of high work RAM are free. A few passes take 86 to 91 ms (frames 6,582 and 8,469 with seed 1, 757 in act 1-2). Neither the cause nor the original's time there is known. The colours of line pairs in zone 4's sky are averaged. Bosses were not looked at.
+
+**The slow passes, 2026-12-31:** Counted the translated instructions per pass on the host. Frames 6,582 and 8,469 with seed 1 and 757 of act 1-2 (seed 3) each run 30,000 to 34,000, nearly all in 8F4E98 to 8F51CA, 512 times: the game draws both planes anew in one go. At a guess of 12 clocks each that is 40 ms or more on the original's 68000, so it should drop frames there as well. Not measured on the original. Left as it is.
+
+The samples of songs 01, 02, 03, 04, 05, 07 and 09 end below the effects in sound RAM (largest 342,878 of 344,064 bytes). For E6f: within a stage the game also asks for 13 at the end of an act, 06 in some zones, and 1B, 29 and then 09 on the way through the World Entrance. Sound RAM holds one song beside the effects, so each of these needs a load from the disc while the game goes on.
