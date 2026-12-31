@@ -1,3 +1,4 @@
+#pragma once
 /* What the C made by tools/m68c.py needs: registers, memory and flag rules of the 68000. */
 #include <stdint.h>
 typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8;

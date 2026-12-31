@@ -3,6 +3,7 @@ the game: build/ only, never commit it.
 
 Usage: uv run --no-project --with capstone --python 3.12 python tools/m68c.py local/ju.32x out.c 891D30 [more routine addresses]
 ONLY=file keeps the routines listed there, one address a line, and leaves the rest as stubs.
+HAND="address ..." leaves out routines that are written by hand elsewhere.
 Each routine becomes one C function. Calls push their return address, so code that drops it to skip its caller still works.
 """
 import os
@@ -250,9 +251,10 @@ def main():
         todo += done[a].calls - set(done)
     with open(sys.argv[2], 'w') as f:
         print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
-        for a in sorted(done): print(f'static void F_{a:x}(void);', file=f)
+        hand = {int(a, 16) for a in os.environ.get('HAND', '').split()}
+        for a in sorted(done): print(f'{"" if a in hand else "static "}void F_{a:x}(void);', file=f)
         only = {int(l, 16) for l in open(os.environ['ONLY'])} if 'ONLY' in os.environ else set(done)
-        for a in sorted(done): print(done[a].text() if a in only else f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
+        for a in sorted(set(done) - hand): print(done[a].text() if a in only else f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
         print('void dispatch(u32 a) {\n    switch (a & 0xffffff) {', file=f)
         for a in sorted(done): print(f'    case {a:#x}: F_{a:x}(); return;', file=f)
         print('    }\n    missing(a);\n}', file=f)

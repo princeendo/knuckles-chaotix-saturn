@@ -25,6 +25,8 @@ def main():
     (OUT/'only').write_text(''.join(f'{a}\n' for k, a in hits if k == 'F'))
     subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', OUT/'code.c',
                     *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, ONLY=str(OUT/'only')), check=True, stdout=subprocess.DEVNULL)
+    if os.environ.get('HAND'):          # HAND=894788 takes saturn/objects/box.c in place of the machine-made routine
+        with (OUT/'code.c').open('a') as f: f.write(f'#include "{Path("saturn/objects/box.c").resolve()}"\n')
     pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
     with open(f'build/m-{capture}/mid.bin', 'rb') as f:
         states = []
@@ -49,7 +51,7 @@ def main():
             magic, pal, done, missing, *v = struct.unpack_from(FORMAT, data)
             if magic != 0x4B434F42 or not done or missing: raise SystemExit(f'{name}: failed, magic {magic:x} done {done} missing {missing:x}')
             runs = [v[6 * i:6 * i + 6] for i in range(STATES)]
-            print(f'{name}: {sum(r[0] == w for r, w in zip(runs, want))}/{STATES} states equal the host, us per pass {[r[1] for r in runs]}, worst split {max(runs, key=lambda r: r[1])[2:]}')
+            print(f'{name}: {sum(r[0] == w for r, w in zip(runs, want))}/{STATES} states equal the host, us per pass {[r[1] for r in runs]}, first list {[r[2] for r in runs]}, worst split {max(runs, key=lambda r: r[1])[2:]}')
             if len(want) != STATES or [r[0] for r in runs] != want: raise SystemExit('memory differs from the host')
 
 
