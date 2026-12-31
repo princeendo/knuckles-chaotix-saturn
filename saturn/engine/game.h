@@ -8,6 +8,7 @@ extern int game_late;                                   /* the last picture was 
 extern u32 game_lost, game_lost_count;                  /* calls of routines that were not translated */
 enum { GAME_PARTS = 17 };                               /* calls in a pass, for GAME_CLOCK */
 extern int game_left;                                   /* the stage ended or starts again, its mode is at DFDE. Load before the next pass */
+extern u8 game_saved[2][256];                            /* the cartridge's saved games, two copies */
 void game_sound(int number);                            /* given by the program: a request, songs below 2A, effects above */
 void game_list(u32 a, u32 v);                           /* given by the program: a word for the 32X display list port */
 void game_run(void);                                    /* the game's modes from the one at DFDE on, never returns */

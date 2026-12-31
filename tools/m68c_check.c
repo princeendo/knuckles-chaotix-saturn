@@ -92,9 +92,17 @@ static int run_free(const u8 *end, size_t n, size_t first) {
     printf("%zu passes alone, all exact%s\n",i-first,seen ? ", video memory too" : "");
     return 0;
 }
+static void press(unsigned seed) {
+    static unsigned left[2];
+    for (int p=0; p<2; p++) if (!left[p]--) {                   /* Start A C B Right Left Down Up: mostly to one side, often a button */
+        static const u8 ways[] = {8,8,8,8,8,4,4,4,0,2,1,9,10,6}, buttons[] = {0,0,0,16,16,32,64,48};
+        game_held[p] = (random() % 5 && seed & 1 ? 8 : ways[random() % sizeof ways]) | buttons[random() % sizeof buttons];
+        left[p] = 2 + random() % 60;
+    }
+}
 /* ROAM=seed,passes with FREE: buttons are made up and nothing is compared. Finds routines that no recording reached. SAVE=file: the last memory. */
 static int roam(const u8 *end, size_t first) {
-    unsigned seed = 0, passes = 0, left[2] = {0};
+    unsigned seed = 0, passes = 0;
     sscanf(getenv("ROAM"),"%u,%u",&seed,&passes);
     load(end+first*RECORD,ram);
     unsigned mode = get16(ram+0xdfde), i = 0, starts = 0;
@@ -102,11 +110,7 @@ static int roam(const u8 *end, size_t first) {
     FILE *log = getenv("LOG") ? fopen(getenv("LOG"),"wb") : NULL;    /* for tools/play.py: two pad bytes for each pass, then a CRC over every 64th memory */
     u32 crc = 0;
     for (; i < passes && !game_lost_count; i++) {
-        for (int p=0; p<2; p++) if (!left[p]--) {               /* Start A C B Right Left Down Up: mostly to one side, often a button */
-            static const u8 ways[] = {8,8,8,8,8,4,4,4,0,2,1,9,10,6}, buttons[] = {0,0,0,16,16,32,64,48};
-            game_held[p] = (random() % 5 && seed & 1 ? 8 : ways[random() % sizeof ways]) | buttons[random() % sizeof buttons];
-            left[p] = 2 + random() % 60;
-        }
+        press(seed);
         memset(&cpu,0,sizeof cpu);
         alarm(20);
         game_interrupt(); game_players(); game_objects();
@@ -126,15 +130,28 @@ static int roam(const u8 *end, size_t first) {
 /* BOOT=mode,zone,act: the game's own main loop from empty memory, so the stage loads and shows its title card before it starts.
    Compared are the passes of stages and of the title card's second part. The recording begins with one of them (tools/starts.py). How far the
    first part of a title card gets depends on the speed of the original's loading, so the original's memory is taken over once at the first pass
-   and again at each title card. Every other pass must be equal. */
+   and again at each title card. Every other pass must be equal.
+   With ROAM=seed,frames nothing is compared: made-up buttons play on through all stages that follow. LOG as with FREE, for each frame. */
 enum { CARD = 0x8b1cac, PLAY = 0x884d58 };
-static const u8 *recording; static size_t recorded, at; static unsigned frames, compared, equal, copied; static jmp_buf boot_end;
+static const u8 *recording; static size_t recorded, at; static unsigned frames, compared, equal, copied, roam_seed, roam_frames; static jmp_buf boot_end;
 int game_ready(void) { static unsigned tiles; return ++tiles % 10 == 0; }           /* about 10 tiles are drawn per frame */
 static u32 handler_at(size_t i) { load(recording + i * RECORD,want); return get16(want+0xc032) << 16 | get16(want+0xc034); }
 void game_frame(void) {
     static u32 before;
     u32 handler = R32(0xffc032), was = before;
     alarm(20);
+    if (roam_frames) {
+        static unsigned stage = ~0u; static u32 crc; static FILE *log;
+        unsigned now = get16(ram+0xdfde) << 16 | get16(ram+0xdff2) << 8 | get16(ram+0xdff4);
+        if (now != stage) printf("frame %u: mode %02x zone %u act %u\n",frames,now>>16,now>>8&255,now&255);
+        stage = now;
+        if (!log && getenv("LOG")) log = fopen(getenv("LOG"),"wb");
+        if (frames && !(frames & 63)) crc = crc_more(crc,ram+STACK,65536-STACK);
+        if (frames == roam_frames || game_lost_count) { if (log) { u8 c[4] = {crc>>24,crc>>16,crc>>8,crc}; fwrite(c,4,1,log); fclose(log); } longjmp(boot_end,1); }
+        press(roam_seed);
+        if (log) fwrite(game_held,2,1,log);
+        frames++; return;
+    }
     if (++frames > 6000) longjmp(boot_end,1);
     if (!compared && handler != handler_at(0)) return;
     before = handler;
@@ -157,7 +174,9 @@ static int boot(const u8 *records, size_t n) {
     if (sscanf(getenv("BOOT"),"%x,%u,%u",&mode,&zone,&act) != 3) return 2;
     memset(ram,0,65536);
     put16(ram+0xdfde,mode); put16(ram+0xdff2,zone); put16(ram+0xdff4,act); put16(ram+0xe038,0x10); put16(ram+0xe03a,8);
+    memset(ram+0xdffe,1,5);                                 /* the next act of each zone, as in a new game */
     recording = records; recorded = n;
+    if (getenv("ROAM") && sscanf(getenv("ROAM"),"%u,%u",&roam_seed,&roam_frames) == 2) srandom(roam_seed);
     if (!setjmp(boot_end)) game_run();
     printf("%u frames, %u of %u passes equal, %zu recorded, %u copied, %u missing\n",frames,equal,compared,recorded,copied,game_lost_count);
     return at != recorded || equal != compared || game_lost_count;

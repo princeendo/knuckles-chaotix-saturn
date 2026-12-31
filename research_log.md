@@ -354,3 +354,9 @@ Limits: the first part of the title card (about 118 frames) lasts as long as the
 The playable disc still builds with the new hook. `tools/play.py 1200 1`: equal to the host in Chevoz NTSC and Mednafen NTSC, no late pass. It does not use the game's main loop yet.
 
 **Deferred enhancement handoff, 2026-12-31:** Added the [optional queue](TASKS.md#optional-work-queue) and [resume instructions](docs/optional-work.md). Rechecked the existing private traces with `python3 verify.py` and the archive with `unzip -t Crackers-motion.zip` in local/x1. The five request counts agree with the audit and the archive passed. No new playback. Both old routes used pad one only. OPT-1d is the next optional investigation. `make test` passed before and after. Main port priorities unchanged.
+
+**From stage to stage, 2026-12-31 (E6c):** Made-up buttons now play the translated game through its own main loop. Seeds 0 to 5 with 30,000 frames each: acts of zones 0 to 4 as the World Entrance picks them, results, and in two runs the way back to the logo, title and demos. No routine missing in the end, no endless loop. This shows that the code runs on, not that it is equal to the original. Only the comparisons of E6a and E6b show that.
+
+Needed on the way: the title waits by comparing the frame counter at FFE004 (three places), so that gets the hook as well. The saved games are 256 bytes, twice, at odd cartridge addresses, moved by a small routine that the game copies to FF0200. `F_ff0200` in `saturn/engine/game.c` does that by hand, and they last until power off for now. The first runs left the World Entrance with a senseless mode number. Its goal post looks up the next act of each zone at FFDFFE, which was 0 because the test began from empty memory. A new game has 1 there. The original would read past the same table.
+
+`cover.py`'s kind of search over 8 seeds of 6,000 passes for each act found 12 more missing routines in zones 1 to 5.

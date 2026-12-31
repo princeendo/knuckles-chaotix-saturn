@@ -241,29 +241,31 @@ class Routine:
                 re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\n{back}done: {save}\n}}')
 
 
-WAITS = bytes.fromhex('4a38ffd16afa'), bytes.fromhex('4a38ffd167fa')      # tst.b FFD1, bpl or beq to itself: how every mode waits for the next frame.
+WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', 'b078e00467fa')]
+                                            # tst.b FFD1, bpl or beq to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
                                             # With another target, bpl is work that goes on until the frame comes
 
 
 def main():
     global rom
     rom = open(sys.argv[1], 'rb').read()
+    hand = {0x8f4000, 0x8f4084, 0x8f41b4, 0x883262, 0xff0200} | {int(a, 16) for a in os.environ.get('HAND', '').split()}     # saturn/engine/video.c, game.c
     todo, done = [int(a, 16) for a in sys.argv[3:]], {}
     todo += [long(ROUTINES + 4 * k) for k in range(201)]
     while todo:
         a = todo.pop()
         if a in done: continue
-        done[a] = Routine(a)
-        todo += done[a].calls - set(done)
+        done[a] = None if a in hand else Routine(a)
+        if done[a]: todo += done[a].calls - set(done)
     with open(sys.argv[2], 'w') as f:
         print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
-        hand = {0x8f4000, 0x8f4084, 0x8f41b4, 0x883262} | {int(a, 16) for a in os.environ.get('HAND', '').split()}     # saturn/engine/video.c, game.c
         for a in sorted(done): print(f'{"" if a in hand else "static "}void F_{a:x}(void);', file=f)
         only = {int(l, 16) for l in open(os.environ['ONLY'])} if 'ONLY' in os.environ else set(done)
         for a in sorted(set(done) - hand): print(done[a].text() if a in only else f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
         print('void dispatch(u32 a) {\n    switch (a & 0xffffff) {', file=f)
         for a in sorted(done): print(f'    case {a:#x}: F_{a:x}(); return;', file=f)
         print('    }\n    missing(a);\n}', file=f)
+    done = {a: r for a, r in done.items() if r}
     bad = [t for r in done.values() for t in r.code.values() if t.startswith('missing')]
     print(f'{len(done)} routines, {sum(len(r.code) for r in done.values())} instructions, {len(bad)} not translated')
     for t in sorted(set(bad))[:20]: print('  ', t)

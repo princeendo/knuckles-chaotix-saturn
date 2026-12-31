@@ -44,6 +44,19 @@ static void call(int n, u32 routine)
 /* The main loop of the game's modes. The stage jumps here with a new stack when it ends or starts again. */
 void F_883262(void) { game_left = 1; longjmp(stage,1); }
 
+/* The game copies a routine here that moves 256 bytes from (8BE392) or to (8BE420) the cartridge, which has them at every other address.
+   shortcut: they last until power off. Backup memory comes with the menus (G2). */
+u8 game_saved[2][256];
+void F_ff0200(void)
+{
+    u8 *copy = game_saved[cpu.a[1] >> 9 & 1];
+    for (int i = 0; i < 256; i++, cpu.a[0]++, cpu.a[1] += 2)
+        if (game_ram[0x20b] == 3) W8(cpu.a[0],copy[i]); else copy[i] = R8(cpu.a[0]);
+    cpu.d[0] |= 0xffff;
+    cpu.pc = R32(cpu.a[7]);
+    cpu.a[7] += 4;
+}
+
 /* The interrupt at 884D58 */
 static void interrupt(void)
 {
