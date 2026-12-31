@@ -340,3 +340,5 @@ Corrections and findings:
 **X1a, 2026-12-31:** Two matching prototype inputs. Private commands and fingerprint in local/x1/notes. Corrected the private reader to advance past continuation words on multi-transfer frames. A second Start cleared the stage introduction. Two muted MAME runs and a static layout review support the [inventory](docs/prototype-audit.md). C1 and reversed roles remain open. Ran `make test` before and after.
 
 **Ledger correction, 2026-12-31:** The earlier X1a entry refers to OPT-1a. The duplicate X1 label caused the audit edit to overwrite the special-stage test as well. Restored the main ledger and compared all text before Deferred enhancements with f2264ed. `make test` passed.
+
+**OPT-2, 2026-12-31:** Recorded six zone sketches and stock-system checks. No effects implemented or budget reserved. `make test` before and after checks the unchanged port only.

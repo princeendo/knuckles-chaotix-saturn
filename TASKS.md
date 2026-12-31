@@ -141,3 +141,4 @@ The [Original / Saturn / Extras design](docs/enhancements.md) is outside the ord
 
 - [x] OPT-1a. [Prototype animation inventory](docs/prototype-audit.md), playback sample and effort assessment.
 - [ ] OPT-1b. Deferred until Mighty is documented in C1 and enhancements resume. Compare both roles, timing and grip positions, then count missing frames. No runtime changes.
+- [ ] OPT-2. Deferred [Saturn visual trials](docs/enhancements.md#saturn-visual-proposals). Start with one sunset and compare memory, timing and readability with effects off and on.
