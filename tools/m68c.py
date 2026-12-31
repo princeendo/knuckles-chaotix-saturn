@@ -124,7 +124,10 @@ class Routine:
             call = lambda what: f'cpu_a7 -= 4; W32(cpu_a7, {nxt:#x}u); SAVE; {what} LOAD; if (cpu.pc != {nxt:#x}u) goto done;'
             if not indirect:
                 t = target()
-                if not inside(t): return f'missing({t:#x}u); goto done;', True
+                if t >> 15 == 1: t |= 0xFF0000
+                if not inside(t):       # the game keeps a jmp in work RAM and changes its address
+                    ea = f'{{ u32 ea = R16({t:#x}u) == 0x4ef9 ? R32({t + 2:#x}u) : {t:#x}u; '
+                    return (ea + 'SAVE; dispatch(ea); LOAD; goto done; }', True) if name == 'jmp' else (ea + call('dispatch(ea);') + ' }', False)
                 self.calls.add(t)
                 return (f'SAVE; F_{t:x}(); LOAD; goto done;', True) if name == 'jmp' else (call(f'F_{t:x}();'), False)
             o = Operand(ops[0], 32)
@@ -135,6 +138,7 @@ class Routine:
             if 'pc' in ops[0]: self.calls.update(table(target()))
             if name == 'jmp': return f'{{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto done; }}', True
             return f'{{ u32 ea = {o.addr}; {call("dispatch(ea);")} }}', False
+        if name == 'dbra': name = 'dbf'         # 'ra' means always for a branch, but never stop early for a loop
         if name.startswith('db') and name[2:] in COND:
             self.todo.append(target())
             r = f'cpu_{ops[0]}'

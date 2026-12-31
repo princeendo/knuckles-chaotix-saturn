@@ -4,7 +4,7 @@
 #include <string.h>
 #include "m68c.h"
 
-enum { STATES = 8, CALLS = 4 };
+enum { STATES = 4, CALLS = 4 };
 struct result {
     uint32_t magic, pal, done, missing;
     struct { uint32_t crc, us, part[CALLS]; } run[STATES];

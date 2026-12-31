@@ -13,10 +13,23 @@ struct cpu cpu; M68C_MEMORY
 static u8 ram[65536], want[65536], start[65536], *image;
 u8 *work_ram = ram; const u8 *game_rom;
 static u32 lost, tell[64]; static int told; static unsigned lost_count;
-/* 32X colours read back what was written, because the game checks. Everything else reads 0: buses granted, SH-2 idle. */
-static u8 colours[512];
-u32 io_read(u32 a, int size) { return a - 0xa15200 < 512 ? size == 1 ? colours[a & 511] : get16(colours + (a & 511)) : 0; }
-void io_write(u32 a, u32 v, int size) { if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); } }
+/* 32X colours read back what was written, because the game checks. The pads are three-button pads that hold the recorded
+   buttons. Everything else reads 0: buses granted, SH-2 idle. */
+static u8 colours[512], held[2], select_line[2];
+u32 io_read(u32 a, int size)
+{
+    if (a - 0xa15200 < 512) return size == 1 ? colours[a & 511] : get16(colours + (a & 511));
+    if (size == 1 && (a == 0xa10003 || a == 0xa10005)) {
+        int p = a == 0xa10005, b = ~held[p];                      /* held: Start A C B Right Left Down Up */
+        return select_line[p] ? 0x40 | (b & 0x3f) : (b >> 2 & 0x30) | (b & 3);
+    }
+    return 0;
+}
+void io_write(u32 a, u32 v, int size)
+{
+    if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); }
+    if (size == 1 && (a == 0xa10003 || a == 0xa10005)) select_line[a == 0xa10005] = v >> 6 & 1;
+}
 void missing(u32 a) { lost = a; lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
 static u32 crc32(const u8 *p, u32 n) { u32 c = ~0u; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
 static u32 load(const u8 *r, u8 *to) { for (int i=0; i<65536; i++) to[i] = r[4+(i^1)]; return r[0] | r[1]<<8 | r[2]<<16 | (u32)r[3]<<24; }
@@ -38,15 +51,20 @@ int main(int argc, char **argv) {
     unsigned passes = 0, exact = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
     static unsigned bad[65536], runs[256], kinds[256][64], same;
     clock_t spent = 0;
+    int before_objects = getenv("PLAYERS") != 0;      /* the first half of the pass instead, from ram.bin to mid.bin, without the pause at 0x884DAC, which waits for interrupts */
     for (size_t i=0; i+RECORD <= m; i += RECORD) {
         size_t next = load(mid+i,start) + 1, wrong = 0;
         if ((next+1)*RECORD > k) break;
-        load(end+next*RECORD,want);
+        if (before_objects) {               
+            memcpy(want,start,65536);
+            load(end+(next-1)*RECORD,start);
+            held[0] = want[0xc13c]; held[1] = want[0xc14c];
+        } else load(end+next*RECORD,want);
         memcpy(ram,start,65536);
         memset(&cpu,0,sizeof cpu); cpu.a[7] = top;
         unsigned before = lost_count; clock_t t = clock();
-        static const u32 calls[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c};
-        for (int c=0; c<4; c++) { cpu.a[7] = top; dispatch(calls[c]); }
+        static const u32 objects[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x890438, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
+        for (const u32 *c = before_objects ? players : objects; *c; c++) { cpu.a[7] = top; dispatch(*c); }
         spent += clock() - t;
         if (argc > 7 && i/RECORD >= (size_t)atoi(argv[5]) && (i/RECORD - atoi(argv[5])) % atoi(argv[6]) == 0 && (i/RECORD - atoi(argv[5])) / atoi(argv[6]) < (size_t)atoi(argv[7])) printf("crc %08x\n",crc32(ram,65536));
 

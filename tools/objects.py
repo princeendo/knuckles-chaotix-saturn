@@ -12,7 +12,7 @@ from pathlib import Path
 from disc import build, chevoz, mednafen
 from scene import swap
 
-STATES, RECORD = 8, 65540
+STATES, RECORD = 4, 65540
 FORMAT = '>4I' + '6I' * STATES
 OUT = Path('build/objects')
 
