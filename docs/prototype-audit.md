@@ -76,3 +76,34 @@ Both characters carried and were carried. No reversal of pad assignments was est
 ### Recheck
 
 From the private opt1d directory read notes, then run `route=both bash repeat.sh` to replay into a fresh scratch folder. The same comparison passed for mirror, control, 2lift, reverse, edge and sel3000. Each route keeps its Lua schedule and probe. The probes log positions, animation state, cursor, layer requests and pad words. Inspect neighboring screenshots around a transition. The private playback.zip contains eleven selected original screenshots.
+
+## OPT-1e. Ring turns after spike damage
+
+**Confirmed for both players.** The turns previously marked unresolved in OPT-1d are damage recovery animations. Neither character needed to hold or throw the partner. The prototype can enter recovery while still against ceiling spikes. The landing test in the code does not require a visible return to the floor.
+
+### Evidence and limits
+
+In the two-player opening stage, pause allows directional movement. Move both characters up and right to the platform below the three ceiling spikes, resume, then jump into them with one pad. The successful runs used controller inputs only. This demonstrates reachability using the prototype's pause feature. Traversal from the start without pause was not tested successfully.
+
+| Private run | Hurt animation, inclusive callbacks | Turn, inclusive callbacks | Result |
+|---|---|---|---|
+| s155 and gs155 | 1436–1485 | 1486–1741 | Sonic turns while Tails stays below |
+| t165 and gt165 | 1437–1494 | 1495–1750 | Tails turns while Sonic stays below |
+| s165 | 1436–1450 | None | Shorter contact left Sonic's counter at 2 |
+| c160 | None | None | Neither player jumped |
+
+The signed counter starts at 16. Repeated spike damage can drive it below zero in a single jump. The hurt routine tests the sign when the collision or grounded check succeeds. Zero is on the ordinary recovery branch by inspection. In both successful isolated traces recovery reset the counter to 16. The timer is separate. Each turn occupied 256 sampled frames, about 4.3 seconds at 60 Hz. Pause or a missed update can change elapsed time.
+
+Both body sequences held each drawing for 16 samples. Sonic cycled through six poses and Tails through eight. The separate glove and ring requests also changed every 16 samples after the initial 15. Sonic's hand changes led later body changes by one sample. Tails' first hand request followed his first body request by one sample, then changes aligned. These are request timings. Do not infer exact display latency. The separate Tails tail object was hidden during hurt and turn, then re-enabled. A retained transfer pointer alone would give the wrong result.
+
+### Other candidates
+
+- The earlier isolated turns used plausible timing. The gameplay clips show actual layer interaction, interruption and recovery. The old stretch previews remain slower than playback.
+- The proposed flight body poses have no references in the main Tails sequence table. No verified flight, fatigue or synchronized flight tail cycle. Keep the earlier study labeled illustrative.
+- Held A, B and C separately on both pads in the overhead field, stationary and moving. Only idle and directional states appeared. The inspected field movement routine selects those states. The roll table alone does not establish a playable roll. No claim that all paths are exhausted.
+
+### Reproduction
+
+In local/x1/opt1e use `sh repeat.sh gs155` and `sh repeat.sh gt165` for fresh scratch replays with byte comparisons. Run `python3 validate.py` against the saved traces. The same input schedules with sparse versus dense screen capture produced identical data. The private folder also holds controls, field probes, GIFs and checksums. Do not use the preliminary forced-position trials as playback evidence.
+
+Both routes use muted MAME 0.289 megadrij. Callback 460 selects two players, Start at 500 and 670, pause at 800. Hold Up on both pads at 821–1236 and Right from 821 for 155 callbacks for Sonic or 165 for Tails. Resume at 1300. Hold C on the chosen pad at 1420–1439. No further inputs. Clips sample every second frame from 1400 through 1898 at 30 fps.

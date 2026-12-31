@@ -4,7 +4,7 @@ The [queue](../TASKS.md#optional-work-queue) is deferred. Selecting the next mai
 
 ## Resume here
 
-> /goal Continue OPT-1e as private research only. Start with the OPT-1d two-player findings and test the suspected damage-to-turn transition. Read the current ledger, research log and prototype audit. Reproduce the baseline, extend input coverage and report what each trace establishes. Leave the main port untouched.
+> /goal Once Mighty is documented in C1, complete OPT-1b privately. Compare both roles against the prototype audit, including the confirmed OPT-1e damage turns. Keep flight and field roll unconfirmed unless new evidence establishes them. Leave runtime code untouched.
 
 Start from [the inventory](prototype-audit.md) and the OPT-1c log entry. The old private directory name predates the OPT identifiers. Main X1 is a separate special-stage task. In the workspace with the owner's inputs, run these read-only checks from the repository root.
 
