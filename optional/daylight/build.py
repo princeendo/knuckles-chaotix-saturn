@@ -10,9 +10,13 @@ import zlib
 root = Path.cwd()
 src = Path(__file__).resolve().parent
 base = root/'build/play'
-foreground = '--foreground' in sys.argv
+actors = '--actors' in sys.argv
+foreground = actors or '--foreground' in sys.argv
 lab = root/'build'/('daylight-both' if foreground else 'daylight')
 bundle = 'botanic-both.zip' if foreground else 'botanic-live.zip'
+if actors:
+    lab = root/'build/daylight-actors'
+    bundle = 'botanic-actors.zip'
 out = lab/'build/play'
 out.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(root/'tools'))
@@ -75,6 +79,20 @@ patch(main, '    last = fields;', '    last = fields;\n    daylight_flush();')
 if foreground:
     patch(picture, '#include "light.h"', '#define LIGHT_FOREGROUND\n#include "light.h"')
 title = 'KC TWILIGHT' if foreground else 'KC DAYLIGHT'
+if actors:
+    title = 'KC AFTERGLOW'
+    shutil.copy(src/'actors.h', 'saturn/engine')
+    light = 'saturn/engine/light.h'
+    patch(light, 'void daylight_set(', '#include "actors.h"\n\nvoid daylight_set(')
+    patch(light, 'daylight_phase = phase;', 'daylight_phase = phase;\n    actors_prepare(phase);')
+    patch(light, 'if (!pending) return;', 'if (!pending) return;\n    actors_flush();')
+    patch(picture, '0x100 | half << 7', 'sprite_bank(group) | half << 7')
+    patch(picture, 'COLOURS[256 + i] = shown[i] = 0;',
+          'COLOURS[512+i] = COLOURS[256 + i] = shown[i] = 0;')
+    patch(picture, 'COLOURS[256 + i] = (shown[i] = mars[i]) & 0x7FFF;', """{
+        COLOURS[256 + i] = (shown[i] = mars[i]) & 0x7FFF;
+        COLOURS[512 + i] = actor_colour(mars[i]);
+    }""")
 patch('saturn/play/CMakeLists.txt', '"KC PLAY"', f'"{title}"')
 d = play.disc(items, 'any')
 with zipfile.ZipFile(root/'build'/bundle, 'w', zipfile.ZIP_DEFLATED) as archive:

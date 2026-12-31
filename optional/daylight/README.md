@@ -32,3 +32,25 @@ The foreground uses VDP2 color offset A on NBG0 alone. Sunset subtracts
 68 and 32. These are 8-bit channel units. Each channel follows the same
 phase as the distant palette. Original disables the offset. Check dark
 platform edges and foliage on a TV because offsets clip near black.
+
+## Characters and enemies
+
+Use `--actors` for KC AFTERGLOW. It includes the foreground treatment,
+stages under `build/daylight-actors` and writes `build/botanic-actors.zip`.
+The previous two builds and their controls are unchanged.
+
+Player sprites, common enemies, Botanic enemies and boss parts select a
+second sprite palette at CRAM 512–767. It subtracts half the foreground
+offset, rounded to RGB555 steps. Dark channels stop at zero. The original
+sprite palette at 256–511 stays available to the HUD, including lower
+icons, and to other sprite groups. Both palettes follow in-game changes.
+Original selects the untouched bank. Check enemy visibility, hits and
+palette flashes on hardware, especially near dark foliage.
+
+For the first enemy regression check, capture a no-cart NTSC Chevoz dump
+at field 2812. Connect pad one at 2130, tap R for eight fields each at
+2150, 2170 and 2190, then use the first two events from `play.live`
+at 2600 and 2800. Run
+`python3 optional/daylight/check_actors.py build/play/media/PLAY.PAK DUMP/vdp1-vram.bin`.
+The checker compares the active command list with private textures from
+the matching pack. It requires the enemy and score display together.
