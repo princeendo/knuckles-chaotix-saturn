@@ -191,3 +191,4 @@ Use the [handoff](docs/optional-work.md) only when asked to resume enhancements.
 - [x] OPT-2h. [Six-environment backdrop and scrolling audit](docs/zone-study.md). One act 1 still each, plus four more Botanic Base acts. OPT-2f retains the per-effect trials.
 - [x] OPT-2i. [Botanic Base native still comparison](docs/zone-study.md#botanic-base). Dusk and night via a separate distant palette. OPT-2a remains the live transition check.
 - [x] OPT-9c. [Private Botanic Base comparison disc](docs/mode-study.md#private-botanic-base-comparison). Three stills, two-pad shortcut, palette swaps and return. Physical console check remains with the owner.
+- [x] OPT-9d. [Timed Botanic Base lighting](docs/mode-study.md#timed-lighting) on the private disc. Compare stepping and timing on hardware. The in-game transition remains OPT-2a.

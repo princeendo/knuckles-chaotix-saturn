@@ -51,9 +51,69 @@ static const int stops[][6]={{3,13,26,19,28,30},{6,9,23,25,22,19},{8,5,19,31,17,
 #ifdef PRIVATE_STILLS
 #include "comparison.h"
 
+enum { MANUAL, PLAYING, PAUSED };
+static volatile unsigned fields;
+static unsigned playback, elapsed, last_field, rate, fraction;
+
+/* Use elapsed display fields, since painting can span more than one blank. */
+static void advance(void)
+{
+    unsigned now = fields;
+    elapsed += now - last_field;
+    last_field = now;
+    if (elapsed >= 14 * rate) {
+        playback = MANUAL;
+        page = 2;
+        fraction = 0;
+    } else if (elapsed >= 6 * rate && elapsed < 8 * rate) {
+        page = 1;
+        fraction = 0;
+    } else {
+        page = elapsed >= 8 * rate;
+        fraction = (elapsed - page * 8 * rate) * 256 / (6 * rate);
+    }
+}
+
+static uint16_t shade(unsigned i)
+{
+    unsigned a = palettes[page][i];
+    if (!fraction) return a;
+    unsigned b = palettes[page + 1][i], word = 0;
+    for (unsigned shift = 0; shift < 15; shift += 5) {
+        unsigned from = (a >> shift) & 31, to = (b >> shift) & 31;
+        unsigned level = (from * (256 - fraction) + to * fraction + 128) >> 8;
+        word |= level << shift;
+    }
+    return word;
+}
+
+static void control(unsigned edge, int step)
+{
+    if (edge & 16) {
+        if (playback == PLAYING) {
+            playback = PAUSED;
+        } else {
+            if (playback == MANUAL) {
+                page = 0;
+                elapsed = fraction = 0;
+            }
+            last_field = fields;
+            playback = PLAYING;
+        }
+    } else {
+        if (edge & 4) step = 1;
+        if (step < 0 && fraction) step = 0;
+        page = (page + 3 + step) % 3;
+        fraction = 0;
+        playback = MANUAL;
+    }
+}
+
+
 /* Independent 8-bit layer in A1. Menu uses A0. Each map occupies 16 KiB. */
 static void still_init(void)
 {
+    rate = vdp2_tvmd_refresh_rate_get();
     const vdp2_vram_t base = MAP + 0x4000;
     const vdp2_scrn_normal_map_t map = {.base_addr={base,base,base,base}};
     const vdp2_scrn_cell_format_t fmt = {
@@ -80,9 +140,11 @@ static void paint(void)
 #ifdef PRIVATE_STILLS
     if(screen==4){
         volatile uint16_t *colors=(volatile uint16_t *)VDP2_CRAM_ADDR(256);
+        enum { COUNT = sizeof palettes[0] / sizeof palettes[0][0] };
+        uint16_t next[COUNT];
+        for (unsigned i = 0; i < COUNT; i++) next[i] = shade(i);
         vdp2_tvmd_vblank_in_next_wait(1);
-        for(unsigned i=0;i<sizeof palettes[0]/sizeof palettes[0][0];i++)
-            colors[1+i]=palettes[page][i];
+        for (unsigned i = 0; i < COUNT; i++) colors[1+i] = next[i];
         vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG1);
         return;
     }
@@ -118,8 +180,8 @@ static void paint(void)
             text(x+15,y+9,names[i],2,i==mode?1:2);
         }
 #ifdef PRIVATE_STILLS
-        text(20,175,"C   BOTANIC BASE    LEFT RIGHT   CHANGE",1,4);
-        text(20,186,"ORIGINAL   SUNSET   NIGHT       B   BACK",1,3);
+        text(20,175,"C   BOTANIC BASE    C AGAIN   PLAY PAUSE",1,4);
+        text(20,186,"LEFT RIGHT   CHANGE             B   BACK",1,3);
 #endif
         text(20,196,"D PAD   MOVE       A OR START   OPEN",1,2);
     }else if(screen==2){
@@ -140,7 +202,14 @@ static void paint(void)
     const uint16_t *src=(const uint16_t *)cells;
     for(unsigned i=0;i<sizeof cells/2;i++) out[i]=src[i];
 }
-static void sample(void *unused){(void)unused;smpc_peripheral_intback_issue();}
+static void sample(void *unused)
+{
+    (void)unused;
+#ifdef PRIVATE_STILLS
+    ++fields;
+#endif
+    smpc_peripheral_intback_issue();
+}
 void user_init(void)
 {
     smpc_peripheral_init(); vdp_sync_vblank_out_set(sample,NULL);
@@ -177,12 +246,20 @@ void main(void)
               |(d.pressed.button.a||d.pressed.button.start)<<2|d.pressed.button.b<<3|d.pressed.button.c<<4;
         }
         unsigned edge=held&~old; old=held;
+#ifdef PRIVATE_STILLS
+        if (screen == 4 && playback == PLAYING && !edge) {
+            unsigned old_fraction = fraction;
+            int old_page = page;
+            advance();
+            if (old_page != page || old_fraction != fraction) paint();
+        }
+#endif
         if(edge){
             int step=(edge&2)?1:(edge&1)?-1:0;
             if(edge&8){screen=0;flat=0;}
 #ifdef PRIVATE_STILLS
-            else if(!screen && (edge&16)){screen=4;page=0;}
-            else if(screen==4)page=(page+3+((edge&4)?1:step))%3;
+            else if(!screen && (edge&16)){screen=4;page=0;playback=MANUAL;fraction=0;}
+            else if(screen==4)control(edge,step);
 #endif
             else if(!screen){mode=(mode+step+3)%3;if(edge&4){screen=mode+1;page=0;}}
             else if(screen==2){phase=(phase+step+5)%5;if(edge&4)flat^=1;}

@@ -65,3 +65,11 @@ The optional build adds a shortcut to the existing menu. Open comparison.cue wit
 With JANUS_ROOT set and the three private [Act 1 trial](zone-study.md) captures available, run `python3 tools/comparison.py --test`. It reads the stock, dusk and night Chevoz PNGs named botanic-1-{stock,dusk,night}.png in local/studies. It writes build/botanic-comparison.zip. Keep the package, generated header and screenshots private. The ordinary `tools/showcase.py` build has no dependency on those inputs.
 
 The three 320 by 224 renders share 72 distinct color triples. The builder assigns one index to each triple, reserves zero and packs one 71,680-byte tiled picture. NBG1 reads the tiles from A1. Changing views writes 72 palette words during vertical blank. There is no disc access between views. This is a static comparison, separate from the live lighting trial.
+
+### Timed lighting
+
+In the private comparison, press C at the menu to open Botanic Base. Release it and press C again to play from Original. The background fades to Sunset over six seconds, holds for two, then fades to Night over six seconds and stays there. C pauses or resumes mid-transition. C after completion replays from Original. Left, Right or A returns to manual selection. B exits.
+
+Timing follows display fields at the console's nominal 50 or 60 Hz. The SH-2 interpolates each five-bit channel independently and writes the palette in vertical blank. Entries shared by all three views remain constant. No new pictures are loaded. Five-bit rounding can produce visible steps. This tests lighting on a fixed frame, not live gameplay.
+
+After building the private disc, run `python3 tools/check_fade.py` to check both midpoints, the Sunset hold, Night, pause, resume, a manual override and VDP2 read warnings in Chevoz NTSC.
