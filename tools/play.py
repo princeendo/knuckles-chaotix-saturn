@@ -19,11 +19,12 @@ import numpy as np
 from audio import RATE, load
 from bank import compare as match, effects, song
 from disc import build, chevoz, mednafen, symbol, tools
-from engine import DISPLAY, art, layout, page, pages, translate
+from engine import DISPLAY, art, placed, layout, page, pages, translate
 from pack import pack
 from scene import Genesis, Mars, chunks
 
 OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '06', '07', '09', '13', '1b', '1d', '20', '29')
+BOSSES = {0: 'boss-00', 1: 'boss-10', 2: 'boss-20', 3: 'boss-30', 4: 'boss-40'}          # made with SCENE=3600 python3 tools/tours.py boss-00 ...
 STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 7: 'end-01'}
 POSES = {0: 91, 1: 112, 2: 112, 3: 124, 4: 110, 5: 45, 6: 44, 7: 105}      # how the World Entrance shows the characters nobody plays
 FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted streamed song_wait song_dropped'''.split()
@@ -49,8 +50,15 @@ def pictures(rom, hits):
         m = Mars(state, rom)
         place = lambda g: m.long(0x6003614 + 4 * g) >> 24
         groups = {g for g in range(16, 114) if place(g) == 6} | {int(l[2:], 16) for h in (hits if z == 7 else hits[z:z + 1]) for l in h if l[0] == ('H' if z == 7 else 'G')}
+        boss = Mars(chunks((Path('build')/BOSSES[z]/'scene.state').read_bytes()), rom) if z in BOSSES else m
+        own = {g for g in groups if g > 15 and place(g) == 2 and boss.long(0x6003614 + 4 * g) >> 24 == 6}        # unpacked when the boss starts
+        groups -= own
         rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 236 * 1024)      # what saturn/engine/picture.c has from ART on
-        print(f'zone {z}: {len(rows) // 16} pictures, {len(stay):,} and {len(pics):,} bytes')
+        extra = {p for g in own for p in numbers(boss, g)}
+        late, (_, more) = placed(boss, extra, extra)
+        rows += b''.join(late[i:i + 12] + struct.pack('>I', struct.unpack_from('>I', late, i + 12)[0] + len(pics)) for i in range(0, len(late), 16))
+        pics += more
+        print(f'zone {z}: {len(late) // 16} of a boss in {len(more):,} bytes, {len(rows) // 16} pictures, {len(stay):,} and {len(pics):,} bytes')
         items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': pics}
     m.sdram = m.sdram[:0x4B00] + bytes([18] * 16) + m.sdram[0x4B10:]           # as if each were the first of the two, then without that place
     for n in range(8):

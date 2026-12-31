@@ -32,6 +32,7 @@ static uint16_t began;
 static uint8_t sector[PACK_SECTOR] LOW;
 static struct { int part, tries, silent, started; uint32_t asked, at, first[2], bytes[2], crc[2], sum; } stream;     /* part: 0 nothing, 1 to begin, 2 notes, 3 samples */
 static int here = -1, cast[2] = {-1, -1}, count[3];     /* zone, characters, their pictures */
+static uint32_t place[2];                               /* where the characters' pictures lie in pictures */
 static uint32_t heads[SECTORS(168) / 4] LOW;     /* how much of a song's samples must be there when it starts */
 static uint32_t notes;                      /* bytes of the song in memory */
 static const struct test *log;
@@ -211,7 +212,7 @@ static void gather(void)
     for (int k = 0; k < 3; k++) for (int i = 0; i < count[k]; i++) {
         struct art a = ((const struct art *)rows[k])[i];
         if (!k && a.group < 16 && ((a.group & 7) == cast[0] || (a.group & 7) == cast[1])) continue;
-        if (k && a.kind & LOADED) a.texture += PICTURES - k * CAST;
+        if (k && a.kind & LOADED) a.texture += place[k - 1];
         int at = n++;
         for (; at && (arts[at - 1].group << 8 | arts[at - 1].number) > (a.group << 8 | a.number); at--) arts[at] = arts[at - 1];
         arts[at] = a;
@@ -228,11 +229,15 @@ static int characters(void)
         uint32_t size;
         if (who == cast[k]) continue;
         cast[k] = who;
+        if (!k) cast[1] = -1;                               /* it lies below the first */
         if (stream.part) stream.part = 1, stream.tries = 0;    /* the disc is needed: the song begins again after it */
         need(get("K_00", who, rows[k + 1], sizeof *rows, &size));
         count[k + 1] = size / sizeof(struct art);
-        need(get("T_00", who, pictures + PICTURES - (k + 1) * CAST, CAST, &size));
-        uint8_t *dot = pictures + PICTURES - (k + 1) * CAST;
+        char name[5] = {'T', '_', '0', "01234567"[who], 0};
+        uint32_t at, crc, end = k ? place[0] : PICTURES, room = pack_find(&pack, name, &at, &size, &crc) ? SECTORS(size) : 0;
+        place[k] = end - (room < end ? room : end);
+        uint8_t *dot = pictures + place[k];
+        need(get("T_00", who, dot, end - place[k], &size));
         for (uint32_t i = 0; i < size; i++) if (dot[i]) dot[i] += 18 * (k + 1);      /* each has 18 colours of its own */
         changed = 1;
     }
@@ -252,7 +257,7 @@ static void loaded(void)
     picture_art((const struct layout *)layout, arts, pictures, size);
     characters();
     gather();
-    need(get("P_00", zone, pictures, PICTURES - 2 * CAST, NULL));
+    need(get("P_00", zone, pictures, place[1], NULL));
     music_mute(0);
     if (stream.part || wanted != playing) ask_song();       /* the picture need not wait for it. The same song starts anew if the game asks */
     asked_out = asked_in;

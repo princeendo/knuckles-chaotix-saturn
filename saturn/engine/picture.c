@@ -20,7 +20,7 @@ enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TI
 /* Pictures that are loaded one by one, unpacked. shortcut: 433 KB for the largest pair of characters, pack them as the original does when
    low work RAM gets short */
 static const u8 *pictures;
-u32 picture_loads, picture_unknown, picture_no_art, picture_wanted;      /* the last picture that is not in the list */
+u32 picture_loads, picture_unknown, picture_no_art, picture_wanted;      /* the last picture that is not in the list, or FF and a command that is not known */
 static struct { const struct art *art; u32 used; } slot[SMALL + BIG];
 static const struct layout *layout;
 static const struct art *art;
@@ -410,7 +410,17 @@ static void waved(int front, const u8 *p)
     }
 }
 
-static void mars(int front)
+/* Drawing since the last window stays inside it. */
+static volatile uint16_t *window;
+static void window_end(void)
+{
+    if (window) for (volatile uint16_t *c = window; c < command; c += 16) c[2] |= 0x400;
+    window = 0;
+}
+
+static void mars_list(int front);
+static void mars(int front) { mars_list(front); window_end(); }
+static void mars_list(int front)
 {
     const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
     if (!layout->count) return;                             /* a stage loads. Its request to the 32X comes this way too: zone, act, characters */
@@ -422,6 +432,20 @@ static void mars(int front)
         case 6:                                             /* the camera moves, and what is left of pictures with it */
             if (front) { kept.x += w[1]; kept.y += w[2]; layer_move(w[1], w[2]); }
             p += 6;
+            break;
+        case 7:                                             /* a window: left, right, top, bottom */
+            window_end();
+            if (command < limit) {
+                command[0] = 8; command[6] = w[1] < 0 ? 0 : w[1]; command[7] = w[3] < 0 ? 0 : w[3];
+                command[10] = w[2] > 319 ? 319 : w[2]; command[11] = w[4] > 223 ? 223 : w[4];
+                command += 16;
+                window = command;
+            }
+            p += 10;
+            break;
+        case 19:                                            /* pictures to unpack, group and place each. All are ready here */
+            for (p++; p < end && *p != 0xFF; p += 2) {}
+            p += 2 - ((p - (const u8 *)list[filling]) & 1);
             break;
         case 9:                                             /* a line */
             if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
@@ -463,7 +487,7 @@ static void mars(int front)
             p += 2;
             break;
         case 26: icons(front, p + 1); p += 4; break;
-        default: picture_unknown++; return;
+        default: picture_unknown++; picture_wanted = 0xFF00 | p[0]; return;
         }
     }
 }
