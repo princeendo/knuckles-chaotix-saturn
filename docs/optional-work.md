@@ -4,7 +4,7 @@ The [queue](../TASKS.md#optional-work-queue) is deferred. Selecting the next mai
 
 ## Resume here
 
-> /goal Complete OPT-1d as private research only. Read the current ledger, research log and prototype audit. Reproduce the baseline, extend input coverage and report what each trace establishes. Leave the main port untouched.
+> /goal Continue OPT-1e as private research only. Start with the OPT-1d two-player findings and test the suspected damage-to-turn transition. Read the current ledger, research log and prototype audit. Reproduce the baseline, extend input coverage and report what each trace establishes. Leave the main port untouched.
 
 Start from [the inventory](prototype-audit.md) and the OPT-1c log entry. The old private directory name predates the OPT identifiers. Main X1 is a separate special-stage task. In the workspace with the owner's inputs, run these read-only checks from the repository root.
 
@@ -24,7 +24,7 @@ Expected distinct requests versus available lists, in verify.py order, are Sonic
 - run.sh launches muted background MAME and reads trace.lua from the working directory. Choose the appropriate Lua copy before each run. Preserve logs, pad schedules, emulator version, frame numbers and snapshots separately. Both old runs drove only pad one. A menu change is insufficient evidence for pad two.
 - audit.py draws diagnostic layouts. motion.py uses the palette, frame tables and ring offsets and rewrites previews. Run it only on a scratch copy with the private Python environment. Read motion/guide.txt for timing assumptions. No private images, scripts with local paths, ROM data or frame lists belong in Git.
 
-### Evidence to collect
+### Evidence checklist (first playback pass completed in OPT-1d)
 
 1. Replay the baseline and verify the menu selection on screen. Vary one action at a time. Record independent second-pad movement and whether swapping roles is possible. Try idle, braking, wall contact, airborne tension, bracing, pickup, release, recall, damage and recovery. Separate natural input from forced state inspection.
 2. Log character, slot, pad, state transitions, update counter, animation cursor, requested layers and visible result. A persistent transfer pointer does not prove a visible pose. Compare changes frame by frame with screen captures. Label observed, table-only, inferred and unresolved cases. Unseen in a trace does not mean unused.

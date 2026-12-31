@@ -146,12 +146,12 @@ The [Original / Saturn / Extras design](docs/enhancements.md) is outside the ord
 
 ### Optional work queue
 
-Use the [handoff](docs/optional-work.md) only when asked to resume enhancements. Start with OPT-1d for research. OPT-1b still waits for Mighty. All dependencies below point one way from optional work to the port. Each idea can be declined independently.
+Use the [handoff](docs/optional-work.md) only when asked to resume enhancements. Continue with OPT-1e for research. OPT-1b still waits for Mighty. All dependencies below point one way from optional work to the port. Each idea can be declined independently.
 
 #### Sonic and Tails
 
-- [ ] OPT-1d. Trace both pads and both roles where supported. Identify the actions behind the unverified sequences and document unreachable or unresolved cases separately.
-- [ ] OPT-1e. After OPT-1d, resolve hand, ring and tail timing, including flight candidates. Recheck the field roll and separate confirmed playback from illustrative previews.
+- [x] OPT-1d. [Two-pad playback and role checks](docs/prototype-audit.md#opt-1d-two-player-playback). Both players can charge, carry and throw. Ring turns remain unresolved.
+- [ ] OPT-1e. Trace damage, landing and the ring-turn condition first. Resolve hand, ring and tail timing, including flight candidates. Recheck the field roll and separate confirmed playback from illustrative previews.
 - [ ] OPT-3. After OPT-1b/e, estimate a fixed pair, Sonic using Mighty’s rules and full roster entries separately. **Owner** chooses scope, moves, unlocks and acceptable gaps before runtime work.
 - [ ] OPT-4. After OPT-3, design an optional private asset pack. Test missing, mismatched and truncated input. Original must boot with no prototype files.
 - [ ] OPT-5. After OPT-4, Mighty in C1/C2 and T1–T6, test Sonic using Mighty’s rules if chosen. Compare identical inputs in both slots, including wall contact, throw and recall.

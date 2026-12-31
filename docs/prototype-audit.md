@@ -49,3 +49,30 @@ The solo trace shows six successive Sonic running requests lasting 15, 9, 8, 7, 
 - **Gameplay:** Reusing Mighty’s rules is the smaller experiment. Flight with a tethered partner is a separate, higher-effort design decision. No Saturn timing, memory fit or two-pad behavior was tested.
 
 After C1, compare each required state in both slots against the observed sequences and candidate poses. Count reusable, adjustable, missing and unresolved frames separately. Do not count an untested action as missing.
+
+## OPT-1d. Two-player playback
+
+The preceding inventory describes the original two pad-one runs. This follow-up used ordinary controller input in muted MAME 0.289 (megadrij), with no state writes. Both old traces reproduced byte for byte. The new runs distinguish a requested graphic from a pose visible on the following screen. Private route names below refer to local/x1/opt1d. Frame numbers count emulator callbacks from boot.
+
+### What can be triggered
+
+| Action | Result | Evidence |
+|---|---|---|
+| Independent control | Select 2P START. Pad one moves Sonic, pad two moves Tails. C on either pad alone makes just that character jump. The same pad-two input in the one-player control did not move Tails. | mirror and control at 796, one, plus separate walking and braking runs |
+| Stretched rolls | From rest hold Down, press A, let go of A while retaining Down, then release Down to launch. Works independently and simultaneously. Both complete stretch sequences occurred during charging. | 1focus, 2focus and both. Down from 761, A from 820 through 869, release Down at 910. Both visible at 840 |
+| Tails picks up Sonic | Approach Sonic from the left with pad two, hold B when close and release to throw. Sonic curls up over Tails and travels ahead. | 2lift, Right 761–793, B 790–849. See 840 and 867 |
+| Sonic picks up Tails | Walk Tails toward Sonic, hold B on pad one, move right and release. Tails curls up and launches ahead. The held sprites overlap more in this direction. | reverse, pad two Right 761–789, pad one B 796–869 and Right 821–874. See 840 and 891 |
+| Alternate poses | Sonic pose A appeared briefly on the curved wall. Tails pose B appeared at a platform edge. All three B drawings were requested across visits. Only the first drawing of Sonic A and Tails A was requested. No complete sustained loop established. | edge 1228–1231, sel3000 2147–2158 and 2752–2754. Tails A is request evidence only |
+| Idle, braking and tension | Waiting, reversing direction and pulling apart changed movement or animation as expected. The partner can be pulled without pressing a button on that pad. | idle, 1brake, 2brake, dual |
+
+The charge requests advanced one table step per sampled frame during steady charging. The earlier 100 ms preview delay was illustrative. The carrier used idle or running body art during the two recorded pickups. Neither throw used the separate ring-turn sequence.
+
+### Still unresolved
+
+No ring turn, distinct Tails flight or exhaustion, sustained Sonic pose B, dedicated wall kick, deliberate recall or verified overhead roll was demonstrated. The field test used brief button taps. The damage path is a lead for the turns. Code inspection suggests a hurt state followed by a landing check and depleted counter can select the turn. No confirmed damaging contact and recovery was captured. Target that transition next, recording both counters and visible layers. Do not classify any of these actions as unreachable.
+
+Both characters carried and were carried. No reversal of pad assignments was established. Stage selection probes are separate from the 2P START evidence. The optional Saturn implementation and hardware remain untested.
+
+### Recheck
+
+From the private opt1d directory read notes, then run `route=both bash repeat.sh` to replay into a fresh scratch folder. The same comparison passed for mirror, control, 2lift, reverse, edge and sel3000. Each route keeps its Lua schedule and probe. The probes log positions, animation state, cursor, layer requests and pad words. Inspect neighboring screenshots around a transition. The private playback.zip contains eleven selected original screenshots.
