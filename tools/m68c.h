@@ -111,11 +111,12 @@ extern void R8q(void), R16q(void), R32q(void), W8q(void), W16q(void), W32q(void)
 #define SX8(v) ((u32)(s32)(s8)(v))
 #define SX16(v) ((u32)(s32)(s16)(v))
 #define SX32(v) ((u32)(v))
-/* S is 8, 16 or 32. s, t: source and old destination. Result in r, flags in fn, fz (nonzero means Z clear), fv, fc, fx. */
+/* S is 8, 16 or 32. s, t: source and old destination. Result in r, flags in fn, fz (nonzero means Z clear), fv, fc, fx.
+   fl: less than with sign, for a branch right after it. */
 #define LOGIC(S) (r &= M##S, fn = r & H##S, fz = r, fv = 0, fc = 0)
 #define ADD(S) (r = (t + s) & M##S, fn = r & H##S, fz = r, fv = (s ^ r) & (t ^ r) & H##S, fx = fc = ((s & t) | ((s | t) & ~r)) & H##S)
-#define SUB(S) (r = (t - s) & M##S, fn = r & H##S, fz = r, fv = (s ^ t) & (r ^ t) & H##S, fx = fc = t < s)
-#define CMP(S) (r = (t - s) & M##S, fn = r & H##S, fz = r, fv = (s ^ t) & (r ^ t) & H##S, fc = t < s)
+#define SUB(S) (r = (t - s) & M##S, fn = r & H##S, fz = r, fv = (s ^ t) & (r ^ t) & H##S, fl = (s32)SX##S(t) < (s32)SX##S(s), fx = fc = t < s)
+#define CMP(S) (r = (t - s) & M##S, fn = r & H##S, fz = r, fv = (s ^ t) & (r ^ t) & H##S, fl = (s32)SX##S(t) < (s32)SX##S(s), fc = t < s)
 /* The status register, flags only. fz is nonzero when Z is clear. */
 #define FLAGS ((fx ? 16u : 0) | (fn ? 8u : 0) | (fz ? 0 : 4u) | (fv ? 2u : 0) | (fc ? 1u : 0))
 #define SETFLAGS(s) (fx = (s) & 16, fn = (s) & 8, fz = ~(s) & 4, fv = (s) & 2, fc = (s) & 1)

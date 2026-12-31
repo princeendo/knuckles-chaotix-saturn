@@ -229,15 +229,30 @@ class Routine:
             return both(s, d, f'{{ uint64_t w = {"(uint64_t)t + s + !!fx" if name == "addx" else "(uint64_t)t - s - !!fx"}; r = (u32)w & M{S}; fx = fc = (u32)(w >> {S}) & 1; fn = r & H{S}; fz |= r; fv = {"(s ^ r) & (t ^ r)" if name == "addx" else "(s ^ t) & (r ^ t)"} & H{S}; }} {d.write("r")}'), False
         raise ValueError(i.op_str)
 
+    def compared(self, entries):
+        """The code, where a signed branch that is only reached from the comparison before it tests fl, which SUB and CMP set, in place of N and V."""
+        lines, came = dict(self.code), collections.defaultdict(list)
+        for a in lines:
+            for t in re.findall(r'goto L_([0-9a-f]+)', lines[a]): came[int(t, 16)].append(a)
+        for a in sorted(lines):
+            if not lines[a].startswith('if (') or 'fn' not in lines[a] or 'fv' not in lines[a]: continue
+            b = a
+            while b not in entries | self.pushed and len(came[b]) == 1 and came[b][0] < b:
+                b = came[b][0]
+                if re.search(r'\b(SUB|CMP)\(', lines[b]): lines[a] = lines[a].replace('!fn == !fv', '!fl').replace('!fn != !fv', 'fl')
+                if not self.code[b].startswith('if ('): break
+        return lines
+
     def text(self, *entries):
         """One routine, or one with several entries if some share code. Only registers the routine names are copied in, only those it changes are copied back.
         Flags always are: the game often tests the flags a called routine left."""
-        code = '\n'.join(f'L_{a:x}: {self.code[a]}' for a in sorted(self.code))
+        lines = self.compared({self.start, *entries})
+        code = '\n'.join(f'L_{a:x}: {lines[a]}' for a in sorted(lines))
         used = sorted(set(re.findall(r'cpu_([ad][0-7])', code)))
         changed = [r for r in used if re.search(rf'cpu_{r} (?:=|\+=|-=) ', code)]
         save = ' '.join(f'cpu.{r[0]}[{r[1]}] = cpu_{r};' for r in changed) + ' cpu.n = fn; cpu.z = fz; cpu.v = fv; cpu.c = fc; cpu.x = fx;'
         load = ' '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}];' for r in used) + ' fn = cpu.n; fz = cpu.z; fv = cpu.v; fc = cpu.c; fx = cpu.x;'
-        head = ('u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in used) + '; ' if used else '') + 'u32 fn = cpu.n, fz = cpu.z, fv = cpu.v, fc = cpu.c, fx = cpu.x;'
+        head = ('u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in used) + '; ' if used else '') + 'u32 fn = cpu.n, fz = cpu.z, fv = cpu.v, fc = cpu.c, fx = cpu.x, fl;'
         back = 'back: switch (cpu.pc) { ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in sorted(self.pushed)) + ' }\n' if self.pushed else 'back:\n'
         first = f'static void F_{self.start:x}(void) {{\n    {head}\n    goto L_{self.start:x};\n'
         if entries: first = f'static void B_{self.start:x}(u32 at) {{\n    {head}\n    switch (at) {{ {" ".join(f"case {a:#x}u: goto L_{a:x};" for a in entries)} }}\n'
