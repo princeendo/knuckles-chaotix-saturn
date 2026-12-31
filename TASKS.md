@@ -180,3 +180,9 @@ Use the [handoff](docs/optional-work.md) only when asked to resume enhancements.
 - [ ] OPT-2e. After X1–X3, compare rotation backgrounds and enhanced special-stage geometry against the original courses and controls.
 - [ ] OPT-2f. Track each [zone sketch](docs/enhancements.md#zone-sketches) independently as tried, kept or dropped with evidence.
 - [ ] OPT-18. For each candidate, run the [comparison checks](docs/optional-work.md#comparison-checks) before enabling it. **Owner** decides what ships and verifies hardware.
+
+#### Completed offline design studies
+
+- [x] OPT-9a. [Three-mode menu mockup](docs/mode-study.html) with navigation and reset. OPT-9 remains the native menu and save trial.
+- [x] OPT-14a. [Six sourced Museum pages](docs/mode-study.md#museum-editorial-notes--opt-14) with a missing-exhibit simulation. OPT-14 still needs native browsing and pack checks.
+- [x] OPT-2g. [Sunset and flat-sky comparison](docs/mode-study.md) with 224-line storage calculations. OPT-2a still needs the Botanic Base visibility mask and Saturn measurements.
