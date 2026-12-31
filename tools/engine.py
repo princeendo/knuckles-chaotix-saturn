@@ -43,6 +43,7 @@ def picture(here, rom):
     m, g, used, textures, rows = Mars(c, rom), Genesis(c), set(), Textures(), b''
     for data in lists(here/'events.csv'):
         used |= {(group, n, flags >> 2 & 1) for group, n, flags, *_ in m.sprites(None, data)[0]}
+    used |= {(19, n, 0) for n in (1, 2, 3, *range(15, 27), 37, *range(47, 59), 62)}        # the score display
     front = lambda p: m.palette[p] >> 15 ^ m.mode >> 7 & 1
     for group, n, half in sorted(used):
         try: x, y, w, h, pixels = m.bitmap(group, n, half << 2)
@@ -54,7 +55,7 @@ def picture(here, rom):
         rows += struct.pack('>4B2h2HI', group, n, half, ranks.pop(), x, y, w, wide // 8 << 8 | h, at)
     r = g.r
     layout = struct.pack('>8H', (r[2] & 0x38) << 10, (r[4] & 7) << 13, (r[13] & 0x3F) << 10, (r[5] & 0x7E) << 9, r[7] & 63,
-                         {0: 0, 2: 0xF8, 3: 0xFF}[r[11] & 3], len(rows) // 16, 0)
+                         {0: 0, 2: 0xF8, 3: 0xFF}[r[11] & 3], len(rows) // 16, m.mode >> 7 & 1)
     return layout, rows, textures.data, struct.pack('>256H', *m.palette)
 
 

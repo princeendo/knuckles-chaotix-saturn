@@ -19,6 +19,8 @@ static const struct art *art;
 static u16 scroll[64], list[2][LIST], shown[256];
 static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
+static struct { u8 group, number, flags, shown; int16_t x, y; } kept;
+static u32 blink;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
 
 static void pattern(int plane, u32 cell, u32 n)
 {
@@ -174,37 +176,86 @@ static const struct art *find(u32 key)
     return 0;
 }
 
+static void sprite(int front, u32 group, u32 number, u32 flags, int left, int top, int sx, int sy)
+{
+    const struct art *a = find(group << 16 | number << 8 | (flags >> 2 & 1));
+    if (!a || a->front != front) return;
+    int high = a->size & 255, wide = (a->size >> 8) * 8;
+    int x = flags & 1 ? -a->x - a->width : a->x, y = flags & 2 ? -a->y - high : a->y;
+    int dw = a->width, dh = high, full = wide;
+    if (sx != 256 || sy != 256) {
+        if (!sx || !sy) return;
+        x = (x * 256 - (x < 0 ? sx - 1 : 0)) / sx;      /* rounds down */
+        y = (y * 256 - (y < 0 ? sy - 1 : 0)) / sy;
+        dw = dw * 256 / sx; dh = dh * 256 / sy; full = wide * dw / a->width;
+    }
+    x += left; y += top;
+    if (x >= 320 || y >= 224 || x + dw <= 0 || y + dh <= 0) return;
+    if (flags & 1) x -= full - dw;                      /* the padding is on the right */
+    put((dw != a->width || dh != high) | (flags & 3) << 4, 0xA0, (front ? 3 : 0) << 14 | 0x100, ART + a->texture, a->size, x, y, x + full - 1, y + dh - 1);
+}
+
+/* A line of the score display, as at SDRAM 0x60004FA: items of x, y and either a picture of group 19 or a number. */
+static void display(int front, int y, const signed char *items, const int *value)
+{
+    static const int unit[] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000};
+    for (int n = *items++; n--; items += 3) {
+        int what = (u8)items[2], x = 32 + items[0], top = y + items[1];
+        if (what < 128) { sprite(front, 19, what, 0, x, top, 256, 256); continue; }
+        int digits = what & 7 ? what & 7 : 8, v = *value++, red = what & 32, first = !(what & 16);     /* style 16 leaves out leading zeros */
+        if (v < 0) { sprite(front, 19, red ? 62 : 57, 0, x, top, 256, 256); v = -v; x += 8; digits--; }
+        for (; digits--; x += 8) {
+            int d = v / unit[digits] % 10;
+            if (first |= d || !digits) sprite(front, 19, (red ? 47 : 15) + d, 0, x, top, 256, 256);
+        }
+    }
+}
+
+static void score(int front, const u8 *p)
+{
+    static const signed char points[] = {2, 0, 0, 0x25, 24, 0, -104}, minus[] = {2, 0, 0, 0x3a, 24, 0, -72},
+        clock[] = {6, 0, 0, 3, 40, -4, 0x19, 64, -4, 0x1a, 32, 0, -127, 48, 0, -126, 72, 0, -126},
+        rings[] = {2, 0, 0, 1, 32, 0, -108}, none[] = {2, 0, 0, 2, 32, 0, -76};
+    const int16_t *w = (const int16_t *)p + 1;
+    int total = w[0] * 65536 + (u16)w[1];
+    display(front, 16, total < 0 ? minus : points, &total);
+    w += 2;
+    if (!p[1]) {
+        u32 t = (u16)*w++;
+        const int part[] = {t >> 12, t >> 6 & 63, (t & 63) * 5 / 3};
+        display(front, 32, clock, part);
+    }
+    const int count = *w;
+    display(front, p[1] ? 32 : 48, count <= 0 && blink & 32 ? none : rings, &count);
+}
+
 static void mars(int front)
 {
     const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
-    int dx = 0, dy = 0;
-    while (p < end) switch (p[0]) {
-    case 1: case 23: {
+    if (kept.shown) sprite(front, kept.group, kept.number, kept.flags, kept.x, kept.y, 256, 256);
+    while (p < end) {
         const int16_t *w = (const int16_t *)p;
-        u32 flags = p[3];
-        const struct art *a = find(p[1] << 16 | p[2] << 8 | (flags >> 2 & 1));
-        p += 12;
-        if (!a || a->front != front) break;
-        int high = a->size & 255, wide = (a->size >> 8) * 8, sx = (u16)w[4], sy = (u16)w[5];
-        int x = flags & 1 ? -a->x - a->width : a->x, y = flags & 2 ? -a->y - high : a->y;
-        int dw = a->width, dh = high, full = wide;
-        if (sx != 256 || sy != 256) {
-            if (!sx || !sy) break;
-            x = (x * 256 - (x < 0 ? sx - 1 : 0)) / sx;      /* rounds down */
-            y = (y * 256 - (y < 0 ? sy - 1 : 0)) / sy;
-            dw = dw * 256 / sx; dh = dh * 256 / sy; full = wide * dw / a->width;
+        switch (p[0]) {
+        case 0: p += 2; break;
+        case 1: case 23: sprite(front, p[1], p[2], p[3], w[2], w[3], (u16)w[4], (u16)w[5]); p += 12; break;
+        case 6: if (!front) { kept.x += w[1]; kept.y += w[2]; } p += 6; break;
+        case 10:                                            /* a filled shape with three or four corners */
+            if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
+                volatile uint16_t *c = command;
+                c[0] = 4; c[2] = 0xC0; c[3] = (front ? 3 : 0) << 14 | 0x100 | p[1];
+                for (int i = 0; i < 4; i++) { int k = i < p[3] ? i : p[3] - 1; c[6 + 2 * i] = w[2 + 2 * k]; c[7 + 2 * i] = w[3 + 2 * k]; }
+                command += 16;
+            }
+            p += 4 + 4 * p[3];
+            break;
+        case 14:                                            /* stays from the next picture on and moves with the camera */
+            if (front) { kept.group = p[1]; kept.number = p[2]; kept.flags = p[3]; kept.x = w[2]; kept.y = w[3]; kept.shown = 1; }
+            p += 8;
+            break;
+        case 17: score(front, p); p += p[1] ? 8 : 10; break;
+        case 26: return;
+        default: picture_unknown++; return;
         }
-        x += w[2] + dx; y += w[3] + dy;
-        if (x >= 320 || y >= 224 || x + dw <= 0 || y + dh <= 0) break;
-        if (flags & 1) x -= full - dw;                      /* the padding is on the right */
-        put((dw != a->width || dh != high) | (flags & 3) << 4, 0xA0, (front ? 3 : 0) << 14 | 0x100, ART + a->texture, a->size, x, y, x + full - 1, y + dh - 1);
-        break; }
-    case 6: { const int16_t *w = (const int16_t *)p; (void)w; p += 6; break; }
-    case 10: picture_unknown++; p += 4 + 4 * p[3]; break;
-    case 14: picture_unknown++; p += 8; break;
-    case 17: picture_unknown++; p += p[1] ? 8 : 10; break;
-    case 26: return;
-    default: picture_unknown++; return;
     }
 }
 
@@ -221,4 +272,5 @@ void picture_sprites(void)
     command[0] = 0x8000;
     COMMANDS[17] = start >> 3;
     building ^= 1;
+    blink++;
 }
