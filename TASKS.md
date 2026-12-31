@@ -189,6 +189,8 @@ Use the [handoff](docs/optional-work.md) only when asked to resume enhancements.
 - [x] OPT-1f. [Five-layer sprite storage model](docs/prototype-audit.md#optional-character-texture-budget). Runtime fit remains part of OPT-4 through OPT-8.
 - [x] OPT-9b. [Native menu study](docs/mode-study.md#standalone-sh-2-disc), separate disc, sky toggle and six exhibits. Stock console and pad two still need physical checks.
 - [x] OPT-2h. [Six-environment backdrop and scrolling audit](docs/zone-study.md). One act 1 still each, plus four more Botanic Base acts. OPT-2f retains the per-effect trials.
-- [x] OPT-2i. [Botanic Base native still comparison](docs/zone-study.md#botanic-base). Dusk and night via a separate distant palette. OPT-2a remains the live transition check.
+- [x] OPT-2i. [Botanic Base native still comparison](docs/zone-study.md#botanic-base). Dusk and night via a separate distant palette. See OPT-9e for the live palette test.
 - [x] OPT-9c. [Private Botanic Base comparison disc](docs/mode-study.md#private-botanic-base-comparison). Three stills, two-pad shortcut, palette swaps and return. Physical console check remains with the owner.
-- [x] OPT-9d. [Timed Botanic Base lighting](docs/mode-study.md#timed-lighting) on the private disc. Compare stepping and timing on hardware. The in-game transition remains OPT-2a.
+- [x] OPT-9d. [Timed Botanic Base lighting](docs/mode-study.md#timed-lighting) on the private disc. Compare stepping and timing on hardware. See OPT-9e for live play.
+- [x] OPT-9e. [Playable Botanic Base lighting](optional/daylight/README.md) in a private stock-RAM disc. Automatic loop, R presets and L restart. Main port unchanged.
+- [ ] OPT-9f. On stock hardware, check OPT-9e with both pads through scrolling and act changes. Review stepped fades, late frames and return to normal colors outside Botanic Base. OPT-2a gradient and silhouettes remain separate.
