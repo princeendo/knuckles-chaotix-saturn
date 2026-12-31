@@ -1,4 +1,4 @@
-.PHONY: test contents inventory replay diagnostic smoke mednafen captures slice audio bench scene song music stage crosscheck
+.PHONY: test contents inventory replay diagnostic smoke mednafen captures slice audio bench scene song music stage crosscheck tours
 ROMS ?= $(HOME)/Downloads/kc32x
 test:
 	python3 -m unittest discover -s tests -v
@@ -22,6 +22,8 @@ captures: replay
 	DUMP=1470,7600 MID=1 sh tools/trace.sh ju tests/encounter.txt m-encounter 7600
 	for route in moves climb wall; do DUMP=1470,3000 MID=1 sh tools/trace.sh ju tests/$$route.txt m-$$route 3000; done
 	MODE=885850 COUNT=6004654 sh tools/trace.sh ju tests/special.txt m-special 2400
+tours:
+	for zone in 0 1 2 3 4 5; do MODE=884c26 MID=1 DUMP=1100,2900 POKE="200-599:ffdff3=$$zone 200-599:ffdff5=1 200-599:ffdff7=0 200-899:ffe039=10 200-899:ffe03b=08" sh tools/trace.sh ju tests/tour.txt tour-$$zone 2900; done
 slice:
 	python3 tools/slice.py
 audio:

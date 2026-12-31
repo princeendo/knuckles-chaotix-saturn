@@ -18,7 +18,7 @@ How to read this list:
 - [x] P1. Inventory of the whole game from the ROM: docs/contents.md. The few **?** marks left are small and belong to their own rows.
 - [ ] P2. Decide how the remaining game code is moved over: by hand as so far, or partly by machine from the 68000 code (approach C in docs/stage.md). Try both on one small object, and compare effort, speed and exactness. **Owner** picks. Needs P1. Both tried and compared, see docs/porting.md. It recommends a mix. Waiting for the choice.
 - [x] P3. Full memory and disc budget: worst stage for work RAM, sprite memory, background memory and sound RAM, with the biggest pair of characters and a boss. Needs P1. Include the item that enlarges a player to fill the screen. Done on paper: docs/budget.md. It fits if character art is loaded picture by picture, and enlarged sprites must be cropped.
-- [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
+- [ ] P4. Recorded inputs for the rest of the game. `tools/visit.sh` already starts any stage. `make tours` records act 1 of zones 0 to 5 with one shared route that covers only its first part. Still needed: one route for each stage, boss and mode, reproducible in both source emulators.
 
 ## T. Two players and the tether, the heart of the game
 

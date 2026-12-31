@@ -15,11 +15,13 @@ Task P2 compares two ways on real recordings: translate the original's 68000 cod
 
 Times are from Mednafen NTSC. The two player figures do not cover the same code, so the ratio is only a rough one.
 
-**Exactness of the machine route.** All 64 KiB of the original's work RAM are compared after each half of a pass, except 512 bytes of stack. In 9,034 passes of three recordings the only differences are the title card at the start of each (20, 20 and 249 passes, driven by other code), 7 passes that look like a busy SH-2, and one byte in one pass without an explanation (FFE05C, `duo` pass 259).
+**Exactness of the machine route.** All 64 KiB of the original's work RAM are compared after each half of a pass, except 512 bytes of stack. In 9,034 passes of three recordings the only differences are the title card at the start of each (20, 20 and 249 passes, driven by other code), 7 passes that look like a busy SH-2, and one byte that `make captures` itself forces (FFE05C, `duo` pass 259).
+
+**Six more stages.** `make tours` plays one shared route of running, jumping, rolling and turning back in act 1 of zones 0 to 5, with characters 4 and 2. In 10,778 passes the object half is exact in all, and the player half in all but 11 of zone 0, which have the same mark of a busy SH-2. Only 35 more routine addresses had to be found for it, and the translator needed no change.
 
 **Time of the machine route, two players, no hand-written part.** Objects and display list 2.7 to 3.1 ms, players, camera and background 3.3 to 3.9 ms. Together about 6 to 7 ms of a 16.7 ms frame on one SH-2, before any drawing. The player half was timed once with a temporary build whose memory was not compared.
 
-**Memory.** All 1,123 routines found so far are 922 KB with `-O2`, too much to keep loaded beside everything else. What one recording uses is 263 to 269 KB with both player and object code (`duo`) or objects alone (`encounter`). Code would have to be loaded per stage, like art.
+**Memory.** The first 1,123 routines found were 922 KB with `-O2`, too much to keep loaded beside everything else. What one recording uses is 263 to 269 KB with both player and object code (`duo`) or objects alone (`encounter`). Code would have to be loaded per stage, like art.
 
 ## Recommendation: both
 
@@ -29,7 +31,7 @@ Times are from Mednafen NTSC. The two player figures do not cover the same code,
 
 ## Limits
 
-- The recordings cover one stage. Most translated instructions have never run in a comparison. Each stage needs its own recording first (P4).
+- The recordings cover the opening stage and the first part of act 1 in six zones. No boss, special stage, menu or later act has been compared. Each needs its own recording first (P4).
 - Writes to the video and sound chips are ignored so far. Those parts need Saturn code in any case.
 - 33 instructions are not translated. Most look like data that was read as code.
 - The generated C comes from the game, so it is private like the ROM. A player's own builder would have to make it (D2), and that builder would then need a compiler, or a translator that writes SH-2 code directly.
