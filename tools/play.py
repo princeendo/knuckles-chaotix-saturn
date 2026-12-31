@@ -80,7 +80,7 @@ def make():
     items['FX_W'], items['FX_D'] = sound('effects', lambda: effects()[:2])
     translate(OUT, *hits)
     for z, h in enumerate(hits):
-        items[f'G_{z:02X}'] = paged(rom, pages(h, 'D'))
+        items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, pages(h, 'D')[:72]), paged(rom, pages(h, 'D')[72:])      # PAGES in saturn/play/main.c
         items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(pages(h, 'D'))))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
     return items
@@ -109,12 +109,12 @@ def disc(items, region, log=None):
     return made(blocks(made({})))               # the program first, the blocks call into it
 
 
-def host(passes, seed, zone=0, act=1, who='10,8'):
+def host(passes, seed, zone=0, act=1, who='10,8', goal=(0, 0)):
     """Made-up buttons for both pads, and the CRC of the memory they lead to."""
     print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
-                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', GOAL='{},{}'.format(*goal), ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
     log = (OUT/'log').read_bytes()
-    return struct.pack('>I', passes) + log[-4:] + bytes([zone, act, *(int(w, 16) for w in who.split(','))]) + log[:-4], int.from_bytes(log[-4:], 'big')
+    return struct.pack('>I', passes) + log[-4:] + bytes([zone, act, *(int(w, 16) for w in who.split(','))]) + struct.pack('>2H', *goal) + log[:-4], int.from_bytes(log[-4:], 'big')
 
 
 def report(name, data, passes, crc):

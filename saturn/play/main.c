@@ -11,8 +11,8 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { CAST = 240 * 1024, PICTURES = 224 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 71, BLOCK = 116 * 1024 };
-struct test { uint32_t passes, crc; uint8_t zone, act, who[2], pad[][2]; };
+enum { CAST = 240 * 1024, PICTURES = 224 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 73, MORE = 10, BLOCK = 116 * 1024 };
+struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
                 starts, sounds, songs, pads, late, wanted, streamed, song_wait, song_dropped; } volatile result ALIGNED;
 
@@ -20,7 +20,7 @@ static uint8_t pictures[PICTURES] __attribute__((aligned(16), section(".lwram.bs
 static uint8_t song[96 * 1024] __attribute__((aligned(16), section(".lwram.bss.song")));
 #define LOW __attribute__((aligned(16), section(".lwram.bss.small")))
 static uint8_t zone_code[BLOCK] __attribute__((aligned(2048), used));                /* what only this zone runs, at the address it is linked for */
-static uint8_t zone_pages[PAGES * PAGE] ALIGNED;
+static uint8_t zone_pages[PAGES * PAGE] ALIGNED, more_pages[MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
 static uint8_t rows[3][SECTORS(8192)] LOW;                                          /* pictures of the zone and the two characters */
 static struct art arts[1024] LOW;
 static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(65536)] LOW, effect[SECTORS(32768)] LOW;
@@ -196,6 +196,8 @@ void game_enter(void)
         memset(game_page, 0, sizeof game_page);
         need(get("G_00", zone, zone_pages, sizeof zone_pages, &size));
         map(zone_pages, 1);
+        need(get("E_00", zone, more_pages, sizeof more_pages, &size));
+        map(more_pages, 1);
     }
     cast[0] = cast[1] = -1;
     need(get("O_00", here, pictures, sizeof pictures, &size));
@@ -346,6 +348,7 @@ void game_frame(void)
     if (leaving()) report();
     game_held[0] = log ? log->pad[frame][0] : one;
     game_held[1] = log ? log->pad[frame][1] : two;
+    if (log) game_goal(frame, log->goal[0], log->goal[1]);
     if (frame && !(*(volatile uint16_t *)0x25D00010 & 2)) result.unfinished++;
     frame++;
 }

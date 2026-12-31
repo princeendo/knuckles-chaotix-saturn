@@ -149,3 +149,14 @@ void game_objects(void)
     call(15,0x880e18);
     call(16,0x8f4b5c);
 }
+
+void game_goal(u32 pass, u32 x, u32 y)
+{
+    if (!x || pass < 500 || pass > 1180) return;
+    for (int i = 0; i < 2; i++) {
+        u8 *p = game_ram + get16(game_ram + 0xe034 + 2 * i);
+        put16(p + 8, x - 24 * i); put16(p + 12, y);
+        put16(p + 0x18, 0); put16(p + 0x1c, 0); put16(p + 0x2c, 0);
+    }
+    if (pass >= 1120 && pass < 1123 && get16(game_ram + 0xdff2)) game_ram[0xc21d] = 0x20;
+}

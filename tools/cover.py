@@ -72,7 +72,7 @@ def main():
     a = p.parse_args()
     jobs = [(name, env) for name in a.recordings for env in
             ([] if name.startswith('boot-') else [{}, {'PLAYERS': '1'}]) +
-            [dict({'BOOT': f'18,{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)]} if name.startswith('boot-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
+            [dict({'GOAL': name.partition('@')[2], 'BOOT': f'18,{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)]} if name.startswith('boot-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
     while True:
         build()
         with ThreadPoolExecutor(6) as pool: found = list(pool.map(run, [(n, *j) for n, j in enumerate(jobs)]))

@@ -154,6 +154,7 @@ void game_frame(void) {
         if (frames && !(frames & 63)) crc = crc_more(crc,ram+STACK,65536-STACK);
         if (frames == roam_frames || game_lost_count) { if (log) { u8 c[4] = {crc>>24,crc>>16,crc>>8,crc}; fwrite(c,4,1,log); fclose(log); } longjmp(boot_end,1); }
         press(roam_seed);
+        { unsigned x = 0, y = 0; if (getenv("GOAL")) sscanf(getenv("GOAL"),"%u,%u",&x,&y); game_goal(frames,x,y); }
         if (log) fwrite(game_held,2,1,log);
         frames++; return;
     }

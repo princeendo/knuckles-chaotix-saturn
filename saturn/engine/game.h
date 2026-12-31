@@ -25,3 +25,5 @@ enum { CARD = 0x8b1cac, PLAY = 0x884d58 };              /* interrupt routines at
 void game_interrupt(void);                              /* the start of a pass: video transfers */
 void game_players(void);                                /* pads, players, camera */
 void game_objects(void);                                /* second half: objects and display list */
+/* For tests: keeps both players at a boss's start object for a while, as tools/tours.py does, and says in time that the way there is done. */
+void game_goal(u32 pass, u32 x, u32 y);
