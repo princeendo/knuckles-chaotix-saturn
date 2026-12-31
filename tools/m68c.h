@@ -10,6 +10,8 @@ extern const u8 *game_rom;              /* 3 MiB */
 u32 io_read(u32 a, int size);
 void io_write(u32 a, u32 v, int size);
 void missing(u32 a);                    /* a routine that was not translated */
+void game_wait(void);                                   /* where the game waits for the next frame */
+void game_poll(void);                                   /* where it works on until the next frame */
 void dispatch(u32 a);
 
 #ifdef M68C_PAGES                       /* only the 4 KiB pages in use are in memory */

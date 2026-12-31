@@ -92,7 +92,7 @@ static int run_free(const u8 *end, size_t n, size_t first) {
     printf("%zu passes alone, all exact%s\n",i-first,seen ? ", video memory too" : "");
     return 0;
 }
-/* ROAM=seed,passes with FREE: buttons are made up and nothing is compared. Finds routines that no recording reached. */
+/* ROAM=seed,passes with FREE: buttons are made up and nothing is compared. Finds routines that no recording reached. SAVE=file: the last memory. */
 static int roam(const u8 *end, size_t first) {
     unsigned seed = 0, passes = 0, left[2] = {0};
     sscanf(getenv("ROAM"),"%u,%u",&seed,&passes);
@@ -114,6 +114,8 @@ static int roam(const u8 *end, size_t first) {
         if (game_left) { printf("left at pass %u, mode %04x\n",i,get16(ram+0xdfde)); load(end+first*RECORD,ram); game_left = 0; starts++; }
         if (!(i + 1 & 63)) { ram[0xffd1] &= 0x7f; crc = crc_more(crc,ram+STACK,65536-STACK); }
     }
+    FILE *save = getenv("SAVE") ? fopen(getenv("SAVE"),"wb") : NULL;
+    if (save) { fwrite(ram,65536,1,save); fclose(save); }
     if (log) { u8 c[4] = {crc>>24,crc>>16,crc>>8,crc}; fwrite(c,4,1,log); fclose(log); }
     for (int n=0; n<256; n++) if (asked[n]) printf("sound %02x\n",n);
     for (int c=0; c<256; c++) if (other[c]) printf("list command %d: %u\n",c,other[c]);
@@ -121,6 +123,46 @@ static int roam(const u8 *end, size_t first) {
     printf("roamed %u passes, %u starts, mode %04x to %04x, player at %d %d\n",i,starts,mode,get16(ram+0xdfde),get16(ram+get16(ram+0xe034)+8),get16(ram+get16(ram+0xe034)+12));
     return game_lost_count != 0;
 }
+/* BOOT=mode,zone,act: the game's own main loop from empty memory, so the stage loads and shows its title card before it starts.
+   Compared are the passes of stages and of the title card's second part. The recording begins with one of them (tools/starts.py). How far the
+   first part of a title card gets depends on the speed of the original's loading, so the original's memory is taken over once at the first pass
+   and again at each title card. Every other pass must be equal. */
+enum { CARD = 0x8b1cac, PLAY = 0x884d58 };
+static const u8 *recording; static size_t recorded, at; static unsigned frames, compared, equal, copied; static jmp_buf boot_end;
+int game_ready(void) { static unsigned tiles; return ++tiles % 10 == 0; }           /* about 10 tiles are drawn per frame */
+static u32 handler_at(size_t i) { load(recording + i * RECORD,want); return get16(want+0xc032) << 16 | get16(want+0xc034); }
+void game_frame(void) {
+    static u32 before;
+    u32 handler = R32(0xffc032), was = before;
+    alarm(20);
+    if (++frames > 6000) longjmp(boot_end,1);
+    if (!compared && handler != handler_at(0)) return;
+    before = handler;
+    if (handler != CARD && handler != PLAY) return;
+    int copy = !compared || (handler == CARD && was != CARD);
+    if (copy) while (at < recorded && handler_at(at) != handler) at++;
+    if (at == recorded) longjmp(boot_end,1);
+    load(recording + at * RECORD,want);
+    u8 flag = ram[0xffd1]; want[0xffd1] = flag;             /* being written while the record is made */
+    unsigned wrong = 0, first = 0;
+    for (int a=STACK; a<65536; a++) if (ram[a] != want[a] && !wrong++) first = a;
+    if (copy) { printf("copied at pass %zu, zone %u act %u: %u bytes\n",at,get16(want+0xdff2),get16(want+0xdff4),wrong); memcpy(ram+STACK,want+STACK,65536-STACK); copied++; wrong = 0; }
+    if (!wrong) equal++; else if (compared - equal < 5) printf("frame %u, pass %zu: %u bytes differ from %04x\n",frames,at,wrong,first);
+    compared++;
+    unsigned shown = get16(want+0xe006);                    /* 32X pictures that were ready in time, from the recording */
+    if (++at < recorded) { load(recording + at * RECORD,want); game_held[0] = want[0xc13c]; game_held[1] = want[0xc14c]; game_late = handler == PLAY && get16(want+0xe006) == shown; }
+}
+static int boot(const u8 *records, size_t n) {
+    unsigned mode, zone, act;
+    if (sscanf(getenv("BOOT"),"%x,%u,%u",&mode,&zone,&act) != 3) return 2;
+    memset(ram,0,65536);
+    put16(ram+0xdfde,mode); put16(ram+0xdff2,zone); put16(ram+0xdff4,act); put16(ram+0xe038,0x10); put16(ram+0xe03a,8);
+    recording = records; recorded = n;
+    if (!setjmp(boot_end)) game_run();
+    printf("%u frames, %u of %u passes equal, %zu recorded, %u copied, %u missing\n",frames,equal,compared,recorded,copied,game_lost_count);
+    return at != recorded || equal != compared || game_lost_count;
+}
+
 int main(int argc, char **argv) {
     size_t n, m, k;
     if (argc < 4) return 2; setvbuf(stdout,0,_IOLBF,0);
@@ -129,6 +171,7 @@ int main(int argc, char **argv) {
     u8 *mid = file(argv[2],&m), *end = file(argv[3],&k);
     if (get16(image+2) != STACK) return 2;
     if (getenv("VIDEO")) { size_t v; seen = (u16 *)file(getenv("VIDEO"),&v); if (v/VIDEO < k/RECORD) return 2; }       /* with FREE */
+    if (getenv("BOOT")) return boot(end,k/RECORD);
     if (getenv("FREE") && getenv("ROAM")) return roam(end,atoi(getenv("FREE")));
     if (getenv("FREE")) return run_free(end,k/RECORD,atoi(getenv("FREE")));
     unsigned passes = 0, exact = 0, other = 0, mode = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;

@@ -107,6 +107,8 @@ class Routine:
                     break
                 try: text, stop = self.one(i)
                 except ValueError as e: text, stop = f'missing({a:#x}u); goto done; /* {i.mnemonic} {e} */', True
+                if rom[at(a):at(a) + 6] in WAITS: text = 'SAVE; game_wait(); LOAD; ' + text
+                elif rom[at(a):at(a) + 5] == WAITS[0][:5]: text = 'SAVE; game_poll(); LOAD; ' + text
                 self.code[a] = text
                 if stop: break
                 a += i.size
@@ -237,6 +239,10 @@ class Routine:
         back = 'back: switch (cpu.pc) { ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in sorted(self.pushed)) + ' }\n' if self.pushed else 'back:\n'
         return (f'static void F_{self.start:x}(void) {{\n    {head}\n    goto L_{self.start:x};\n' +
                 re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\n{back}done: {save}\n}}')
+
+
+WAITS = bytes.fromhex('4a38ffd16afa'), bytes.fromhex('4a38ffd167fa')      # tst.b FFD1, bpl or beq to itself: how every mode waits for the next frame.
+                                            # With another target, bpl is work that goes on until the frame comes
 
 
 def main():

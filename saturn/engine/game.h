@@ -10,6 +10,11 @@ enum { GAME_PARTS = 17 };                               /* calls in a pass, for 
 extern int game_left;                                   /* the stage ended or starts again, its mode is at DFDE. Load before the next pass */
 void game_sound(int number);                            /* given by the program: a request, songs below 2A, effects above */
 void game_list(u32 a, u32 v);                           /* given by the program: a word for the 32X display list port */
+void game_run(void);                                    /* the game's modes from the one at DFDE on, never returns */
+void game_wait(void);                                   /* where the game waits for a frame: game_frame, then the interrupt */
+int game_ready(void);                                   /* given by the program: is it time for the next frame? */
+void game_frame(void);                                  /* given by the program: the picture is complete, wait for the next frame */
+/* Single parts of a stage's pass, to compare them with recordings */
 void game_interrupt(void);                              /* the start of a pass: video transfers */
 void game_players(void);                                /* pads, players, camera */
 void game_objects(void);                                /* second half: objects and display list */

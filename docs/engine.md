@@ -34,6 +34,9 @@ Each ends with a check against the original, a frame time and a commit.
 - [x] E4. Pads and sound: `saturn/play`, built and checked by `make play`. Act 1 of zone 0 can be played by two players with partner, tether, objects, song and effects. 5,400 passes with made-up buttons, the end of the act and a new start among them, leave the same memory as on the host in Chevoz and Mednafen, NTSC and PAL. At the end the act starts again. Start pauses, L, R and Start show a report. Not yet played by a person.
 - [ ] E5. Speed: replace the slowest translated parts by hand-written ones until every frame fits. Done so far: direct block copies and a quick path to work RAM, 9.4 to 8.2 ms in Mednafen. The largest parts now, Mednafen NTSC mean: player movement and animation 2.4 ms (889C10, the movement is ready in saturn/slice), sort and display list 1.7 ms (880E18), background 0.8 ms (88804A), objects 0.7 ms (891D2A).
 - [ ] E6. Start and end of a stage: title card, results, next stage, loading per zone.
+  - [x] E6a. The original's own main loop runs translated (`game_run`): loading, title card and start of all 29 acts of zones 0 to 5 are equal to the original on the host (`tools/starts.py`).
+  - [x] E6b. End of a stage on the host: the end of zone 0 act 1, its results and the World Entrance after it are equal to the original (`tools/starts.py end`). Ends of the other acts and the way out of the World Entrance come with P4.
+  - [ ] E6c. The same on the Saturn, with loading per zone.
 - [ ] E7. Console test. **Owner**
 
 This covers T1 to T6 and O1 to O8 of TASKS.md in one go. Those rows stay as checks: each is ticked once its part has been seen to work.

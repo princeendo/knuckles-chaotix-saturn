@@ -35,6 +35,9 @@ static int read_disc(void *context, uint32_t sector, uint32_t count, void *to)
 }
 
 void game_list(u32 a, u32 v) { picture_list(a, v); }
+/* Only for game_run, which this program does not use yet (E6). */
+int game_ready(void) { return 1; }
+void game_frame(void) {}
 
 /* The one song loaded is this zone's. shortcut: other songs are ignored, they come with loading per zone (E6). */
 void game_sound(int number)

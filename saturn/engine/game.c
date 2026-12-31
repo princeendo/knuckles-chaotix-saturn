@@ -34,9 +34,10 @@ void missing(u32 a) { game_lost = a; game_lost_count++; }
 #ifndef GAME_CLOCK
 #define GAME_CLOCK(n, call) call
 #endif
+static u32 top = 0xff0000 + STACK;
 static void call(int n, u32 routine)
 {
-    cpu.a[7] = 0xff0000 + STACK;
+    cpu.a[7] = top;
     GAME_CLOCK(n, dispatch(routine));
 }
 
@@ -44,10 +45,9 @@ static void call(int n, u32 routine)
 void F_883262(void) { game_left = 1; longjmp(stage,1); }
 
 /* The interrupt at 884D58 */
-void game_interrupt(void)
+static void interrupt(void)
 {
     u8 *r = game_ram;
-    if (game_left || setjmp(stage)) return;
     r[0xffd1] |= 0x80;
     call(0,0x8f6efa);                                   /* sound requests */
     call(1,0x8831ae);                                   /* 32X colours */
@@ -61,6 +61,33 @@ void game_interrupt(void)
     call(5,0x8f41b4);
     call(6,0x8f4c2c);                                   /* packed tiles, a few in each pass */
     put16(r+0xe004,get16(r+0xe004) + 1);
+}
+
+void game_interrupt(void) { if (!game_left && !setjmp(stage)) interrupt(); }
+
+void game_wait(void)
+{
+    const struct cpu keep = cpu;
+    game_frame();
+    u32 handler = R32(0xffc032);
+    top = keep.a[7];
+    if (handler == 0x884d58) interrupt();
+    else { cpu.a[7] = top - 6; dispatch(handler); }
+    top = 0xff0000 + STACK;
+    game_ram[0xffd1] |= 0x80;
+    cpu = keep;
+}
+
+void game_poll(void) { if (game_ready()) game_wait(); }
+
+void game_run(void)
+{
+    setjmp(stage);
+    for (;;) {
+        game_left = 0;
+        cpu.a[7] = 0xff0000 + STACK;
+        dispatch(R32(0x883272 + (get16(game_ram + 0xdfde) & 0x78)));
+    }
 }
 
 /* The main loop at 884D02 up to the objects */
