@@ -13,8 +13,14 @@ void game_sound(int number);                            /* given by the program:
 void game_list(u32 a, u32 v);                           /* given by the program: a word for the 32X display list port */
 void game_run(void);                                    /* the game's modes from the one at DFDE on, never returns */
 void game_wait(void);                                   /* where the game waits for a frame: game_frame, then the interrupt */
-int game_ready(void);                                   /* given by the program: is it time for the next frame? */
-void game_frame(void);                                  /* given by the program: the picture is complete, wait for the next frame */
+/* Given by the program for game_run: before a mode starts, with its number at DFDE; the picture is complete, wait for the next frame;
+   the interrupt is over and has set the planes. */
+void game_enter(void);
+void game_frame(void);
+void game_planes(void);
+void game_new(unsigned mode, unsigned zone, unsigned act);                    /* clears work RAM for game_run, Knuckles and Tails as in the recordings */
+void game_zone0(void);                                  /* for game_enter: keeps the game to zone 0 and the World Entrance */
+enum { CARD = 0x8b1cac, PLAY = 0x884d58 };              /* interrupt routines at C032: title card once its stage is loaded, and a stage */
 /* Single parts of a stage's pass, to compare them with recordings */
 void game_interrupt(void);                              /* the start of a pass: video transfers */
 void game_players(void);                                /* pads, players, camera */

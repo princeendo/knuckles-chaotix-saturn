@@ -1,4 +1,5 @@
 #include <setjmp.h>
+#include <string.h>
 #include "game.h"
 struct cpu cpu; M68C_MEMORY
 u8 game_ram[65536] __attribute__((aligned(16))), game_held[2], game_colours[512] __attribute__((aligned(4)));
@@ -88,10 +89,29 @@ void game_wait(void)
     else { cpu.a[7] = top - 6; dispatch(handler); }
     top = 0xff0000 + STACK;
     game_ram[0xffd1] |= 0x80;
+    game_planes();
     cpu = keep;
 }
 
-void game_poll(void) { if (game_ready()) game_wait(); }
+/* About as many tiles as the original draws in a frame. Counted, not timed, so that the memory is the same everywhere. */
+void game_poll(void) { static unsigned tiles; if (++tiles % 10 == 0) game_wait(); }
+
+void game_new(unsigned mode, unsigned zone, unsigned act)
+{
+    u8 *r = game_ram;
+    memset(r,0,65536);
+    put16(r+0xdfde,mode); put16(r+0xdff2,zone); put16(r+0xdff4,act); put16(r+0xe038,0x10); put16(r+0xe03a,8);
+    memset(r+0xdffe,1,5);                               /* the next act of each zone, as in a new game */
+}
+
+/* shortcut: other zones become zone 0 and other modes the World Entrance, until code is loaded per zone (E6e). */
+void game_zone0(void)
+{
+    u8 *r = game_ram, act = r[0xdffe];
+    unsigned zone = get16(r+0xdff2);
+    if ((get16(r+0xdfde) & 0x78) != 0x18) { put16(r+0xdfde,0x18); put16(r+0xdfe0,0); put16(r+0xdff2,7); put16(r+0xdff4,0); }
+    else if (zone && zone != 7) { put16(r+0xdff2,0); put16(r+0xdff4,act - 1u < 5 ? act : 1); }
+}
 
 void game_run(void)
 {
@@ -99,6 +119,7 @@ void game_run(void)
     for (;;) {
         game_left = 0;
         cpu.a[7] = 0xff0000 + STACK;
+        game_enter();
         dispatch(R32(0x883272 + (get16(game_ram + 0xdfde) & 0x78)));
     }
 }

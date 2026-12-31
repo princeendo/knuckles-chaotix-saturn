@@ -38,7 +38,7 @@ void game_list(u32 a, u32 v) {
     else if (list_size < sizeof list) { list[list_size++] = v>>8; list[list_size++] = v; }        /* words */
 }
 static u32 asked[256];
-void game_sound(int n) { asked[n & 255]++; }
+void game_sound(int n) { if (getenv("SONGS") && n < 0x2a) printf("song %02x\n",n); asked[n & 255]++; }
 void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
 void missing(u32 a) { game_lost = a; game_lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
 static u32 crc_more(u32 c, const u8 *p, u32 n) { c = ~c; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
@@ -132,13 +132,15 @@ static int roam(const u8 *end, size_t first) {
    first part of a title card gets depends on the speed of the original's loading, so the original's memory is taken over once at the first pass
    and again at each title card. Every other pass must be equal.
    With ROAM=seed,frames nothing is compared: made-up buttons play on through all stages that follow. LOG as with FREE, for each frame. */
-enum { CARD = 0x8b1cac, PLAY = 0x884d58 };
 static const u8 *recording; static size_t recorded, at; static unsigned frames, compared, equal, copied, roam_seed, roam_frames; static jmp_buf boot_end;
-int game_ready(void) { static unsigned tiles; return ++tiles % 10 == 0; }           /* about 10 tiles are drawn per frame */
+static int phase = 2;                                       /* 1: a stage is loading, before its title card's second part. For tools/cover.py */
+void game_planes(void) {}
+void game_enter(void) { if (getenv("ZONE0")) game_zone0(); phase = 1; }
 static u32 handler_at(size_t i) { load(recording + i * RECORD,want); return get16(want+0xc032) << 16 | get16(want+0xc034); }
 void game_frame(void) {
     static u32 before;
     u32 handler = R32(0xffc032), was = before;
+    if (handler == CARD || handler == PLAY) phase = 2;
     alarm(20);
     if (roam_frames) {
         static unsigned stage = ~0u; static u32 crc; static FILE *log;
@@ -172,9 +174,7 @@ void game_frame(void) {
 static int boot(const u8 *records, size_t n) {
     unsigned mode, zone, act;
     if (sscanf(getenv("BOOT"),"%x,%u,%u",&mode,&zone,&act) != 3) return 2;
-    memset(ram,0,65536);
-    put16(ram+0xdfde,mode); put16(ram+0xdff2,zone); put16(ram+0xdff4,act); put16(ram+0xe038,0x10); put16(ram+0xe03a,8);
-    memset(ram+0xdffe,1,5);                                 /* the next act of each zone, as in a new game */
+    game_new(mode,zone,act);
     recording = records; recorded = n;
     if (getenv("ROAM") && sscanf(getenv("ROAM"),"%u,%u",&roam_seed,&roam_frames) == 2) srandom(roam_seed);
     if (!setjmp(boot_end)) game_run();

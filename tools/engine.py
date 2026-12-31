@@ -68,8 +68,9 @@ def picture(here, rom):
     return layout(m, Genesis(c), rows), rows, textures, struct.pack('>256H', *m.palette)
 
 
-def code(out, rom, *names):
-    """Translates the routines that build/hit lists for the names to out/code.c. Returns assembly text with the game's data pages they read."""
+def code(out, rom, *names, load=False):
+    """Translates the routines that build/hit lists for the names to out/code.c. Returns assembly text with the game's data pages they read,
+    and with load also the pages that are only read while a stage loads, for game_enter in saturn/play/main.c."""
     hits = {tuple(l.split()) for n in names for l in Path(f'build/hit/{n}.txt').read_text().splitlines()}
     (out/'only').write_text(''.join(f'{a}\n' for k, a in sorted(hits) if k == 'F'))
     subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', out/'code.c',
@@ -77,7 +78,10 @@ def code(out, rom, *names):
     pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
     (out/'pages.bin').write_bytes(b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in pages))
     table = '\n'.join(f'.long pages + {pages.index(p) * 4096}' if p in pages else '.long 0' for p in range(0x180))
-    return f'.align 4\npages: .incbin "{(out/"pages.bin").resolve()}"\n.global game_page, _game_page\n.align 4\ngame_page:\n_game_page:\n{table}\n'
+    text = f'.align 4\npages: .incbin "{(out/"pages.bin").resolve()}"\n.global game_page, _game_page\n.align 4\ngame_page:\n_game_page:\n{table}\n'
+    if not load: return text
+    more = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'L'} - set(pages))
+    return text, struct.pack(f'>{len(more) + 1}I', len(more), *more).ljust(4096, b'\0') + b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in more)
 
 
 def main():

@@ -15,7 +15,7 @@ void game_poll(void);                                   /* where it works on unt
 void dispatch(u32 a);
 
 #ifdef M68C_PAGES                       /* only the 4 KiB pages in use are in memory */
-extern const u8 *const game_page[0x180];
+extern const u8 *game_page[0x180];
 static inline const u8 *rom_ptr(u32 a) { return game_page[(a - 0x880000) >> 12] + (a & 4095); }
 #else
 static inline const u8 *rom_ptr(u32 a) { return game_rom + (a < 0x900000 ? a - 0x880000 : a - 0x700000); }

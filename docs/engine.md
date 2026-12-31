@@ -37,7 +37,7 @@ Each ends with a check against the original, a frame time and a commit.
   - [x] E6a. The original's own main loop runs translated (`game_run`): loading, title card and start of all 29 acts of zones 0 to 5 are equal to the original on the host (`tools/starts.py`).
   - [x] E6b. End of a stage on the host: the end of zone 0 act 1, its results and the World Entrance after it are equal to the original (`tools/starts.py end`). Ends of the other acts and the way out of the World Entrance come with P4.
   - [x] E6c. The whole loop on the host: act, results, World Entrance, the zone it picks, and on. Also partner choice, training choice, title, logo and demos run (`BOOT=18,0,1 ROAM=seed,frames build/m68c_check local/ju.32x /dev/null /dev/null`). Only the parts named in E6a and E6b are compared with the original.
-  - [ ] E6d. Zone 0 and the World Entrance on the Saturn through this loop, loading from the disc.
+  - [x] E6d. Zone 0 and the World Entrance on the Saturn through this loop, loading from the disc, with title cards, results and one song per stage. 9,000 frames over the end of an act, the World Entrance and the next act are equal to the host in Chevoz and Mednafen, NTSC and PAL.
   - [ ] E6e. The other zones: code and data swapped per zone.
 
 Sizes for E6d and E6e, compiled with -O2: code reached in a zone is 276 to 388 KB, of which 62 to 72 KB only runs while a stage loads. 279 KB is shared by four or more zones. Game data read while playing is 128 to 200 KB, and 116 to 184 KB more only while loading. Zone 0 with the World Entrance fits beside the present buffers. The others need their own code blocks.

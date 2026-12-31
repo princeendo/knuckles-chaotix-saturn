@@ -6,6 +6,7 @@ ONLY=file keeps the routines listed there, one address a line, and leaves the re
 HAND="address ..." leaves out routines that are written by hand elsewhere.
 Each routine becomes one C function. Calls push their return address, so code that drops it to skip its caller still works.
 """
+import collections
 import os
 import re
 import struct
@@ -109,10 +110,9 @@ class Routine:
                 except ValueError as e: text, stop = f'missing({a:#x}u); goto done; /* {i.mnemonic} {e} */', True
                 if rom[at(a):at(a) + 6] in WAITS: text = 'SAVE; game_wait(); LOAD; ' + text
                 elif rom[at(a):at(a) + 5] == WAITS[0][:5]: text = 'SAVE; game_poll(); LOAD; ' + text
-                self.code[a] = text
+                self.code[a] = text if stop else f'{text} goto L_{a + i.size:x};'
                 if stop: break
                 a += i.size
-                if a in self.code: self.code[a - i.size] += f' goto L_{a:x};'
 
     def one(self, i):
         name, _, sz = i.mnemonic.partition('.')
@@ -140,8 +140,8 @@ class Routine:
                 self.calls.add(t)
                 return (f'SAVE; F_{t:x}(); LOAD; goto back;', True) if name == 'jmp' else (call(f'F_{t:x}();'), False)
             o = Operand(ops[0], 32)
-            if name == 'jmp' and 'pc' in ops[0]:
-                ts = table(target())
+            if name == 'jmp' and ('pc' in ops[0] or i.address in LOOPS):
+                ts = LOOPS.get(i.address) or table(target())
                 self.todo += ts
                 return f'switch ({o.addr}) {{ ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in dict.fromkeys(ts)) + f' }} {{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto back; }}', True
             if 'pc' in ops[0]: self.calls.update(table(target()))
@@ -227,8 +227,8 @@ class Routine:
             return both(s, d, f'{{ uint64_t w = {"(uint64_t)t + s + !!fx" if name == "addx" else "(uint64_t)t - s - !!fx"}; r = (u32)w & M{S}; fx = fc = (u32)(w >> {S}) & 1; fn = r & H{S}; fz |= r; fv = {"(s ^ r) & (t ^ r)" if name == "addx" else "(s ^ t) & (r ^ t)"} & H{S}; }} {d.write("r")}'), False
         raise ValueError(i.op_str)
 
-    def text(self):
-        """Only registers the routine names are copied in, only those it changes are copied back.
+    def text(self, *entries):
+        """One routine, or one with several entries if some share code. Only registers the routine names are copied in, only those it changes are copied back.
         Flags always are: the game often tests the flags a called routine left."""
         code = '\n'.join(f'L_{a:x}: {self.code[a]}' for a in sorted(self.code))
         used = sorted(set(re.findall(r'cpu_([ad][0-7])', code)))
@@ -237,10 +237,38 @@ class Routine:
         load = ' '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}];' for r in used) + ' fn = cpu.n; fz = cpu.z; fv = cpu.v; fc = cpu.c; fx = cpu.x;'
         head = ('u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in used) + '; ' if used else '') + 'u32 fn = cpu.n, fz = cpu.z, fv = cpu.v, fc = cpu.c, fx = cpu.x;'
         back = 'back: switch (cpu.pc) { ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in sorted(self.pushed)) + ' }\n' if self.pushed else 'back:\n'
-        return (f'static void F_{self.start:x}(void) {{\n    {head}\n    goto L_{self.start:x};\n' +
-                re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\n{back}done: {save}\n}}')
+        first = f'static void F_{self.start:x}(void) {{\n    {head}\n    goto L_{self.start:x};\n'
+        if entries: first = f'static void B_{self.start:x}(u32 at) {{\n    {head}\n    switch (at) {{ {" ".join(f"case {a:#x}u: goto L_{a:x};" for a in entries)} }}\n'
+        return (first + re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\n{back}done: {save}\n}}' +
+                ''.join(f'\nstatic void F_{a:x}(void) {{\n    B_{self.start:x}({a:#x}u);\n}}' for a in entries))
 
 
+def merged(routines):
+    """The game jumps into the middle of long routines: those that share SHARED instructions become one with several entries."""
+    group, owner = {a: a for a in routines}, {}
+    def top(a):
+        while group[a] != a: a = group[a]
+        return a
+    shared = collections.Counter()
+    for a in sorted(routines):
+        for at in routines[a].code: owner.setdefault(at, []).append(a)
+    for who in owner.values(): shared.update((who[0], b) for b in who[1:])
+    for (a, b), n in shared.items():
+        if n >= SHARED: group[max(top(a), top(b))] = min(top(a), top(b))
+    for a in sorted(routines):
+        if group[a] != a: continue
+        entries = [b for b in sorted(routines) if top(b) == a]
+        for b in entries[1:]:
+            routines[a].code.update(routines[b].code)
+            routines[a].pushed |= routines[b].pushed
+        yield routines[a].text(*(entries if entries[1:] else ()))
+
+
+SHARED = 20
+
+
+# Jumps that are part of a loop. As calls they would nest, once for each row of a tile.
+LOOPS = {0x8f4992: [0x8f49b8, 0x8f49c2, 0x8f49ce, 0x8f49d8], 0x8f4d2a: list(range(0x8f4d2e, 0x8f4dae, 16))}
 WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', 'b078e00467fa')]
                                             # tst.b FFD1, bpl or beq to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
                                             # With another target, bpl is work that goes on until the frame comes
@@ -261,10 +289,20 @@ def main():
         print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
         for a in sorted(done): print(f'{"" if a in hand else "static "}void F_{a:x}(void);', file=f)
         only = {int(l, 16) for l in open(os.environ['ONLY'])} if 'ONLY' in os.environ else set(done)
-        for a in sorted(set(done) - hand): print(done[a].text() if a in only else f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
-        print('void dispatch(u32 a) {\n    switch (a & 0xffffff) {', file=f)
-        for a in sorted(done): print(f'    case {a:#x}: F_{a:x}(); return;', file=f)
-        print('    }\n    missing(a);\n}', file=f)
+        for a in sorted(set(done) - hand - only): print(f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
+        for text in merged({a: r for a, r in done.items() if r and a in only}): print(text, file=f)
+        table = sorted(a for a in done if a in hand or a in only)
+        print('static const struct { u32 at; void (*run)(void); } table[] = {\n' + '\n'.join(f'    {{{a:#x}, F_{a:x}}},' for a in table) + '\n};', file=f)
+        print('''void dispatch(u32 a) {
+    u32 low = 0, high = sizeof table / sizeof *table;
+    a &= 0xffffff;
+    while (low < high) {
+        u32 i = (low + high) >> 1, at = table[i].at;
+        if (at == a) { table[i].run(); return; }
+        if (at < a) low = i + 1; else high = i;
+    }
+    missing(a);
+}''', file=f)
     done = {a: r for a, r in done.items() if r}
     bad = [t for r in done.values() for t in r.code.values() if t.startswith('missing')]
     print(f'{len(done)} routines, {sum(len(r.code) for r in done.values())} instructions, {len(bad)} not translated')

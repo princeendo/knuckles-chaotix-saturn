@@ -1,4 +1,5 @@
 #include <janus.h>
+#include <string.h>
 #include "picture.h"
 #include "game.h"
 #include "layer.h"
@@ -98,11 +99,18 @@ static void screen(int n)
     vdp2_scrn_sf_set(which, VDP2_SCRN_SF_MODE_1, VDP2_SCRN_SF_TYPE_CELL_PRIORITY, VDP2_SCRN_SF_CODE_A);
 }
 
-void picture_start(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes, const u8 *loaded)
+void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes)
 {
     layout = l;
     art = a;
+    kept.art = 0;
+    for (int i = 0; i < SMALL + BIG; i++) slot[i].art = 0;
     for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)stay)[i];
+}
+
+void picture_start(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes, const u8 *loaded)
+{
+    picture_art(l, a, stay, bytes);
     pictures = loaded;
     screen(0);
     screen(1);
@@ -202,7 +210,7 @@ static const struct art *find(u32 key)
         if (k == key) return art + i;
         if (k < key) low = i + 1; else high = i;
     }
-    picture_no_art++;
+    picture_no_art += layout->count != 0;                   /* none are expected while a stage loads */
     return 0;
 }
 
@@ -298,6 +306,85 @@ static void icons(int front, const u8 *p)
     for (int i = 0; i < 6; i++) if (p[2] >> i & 1) sprite(front, 18, more[i], 0, 216 - 16 * i, 208, 256, 256);
 }
 
+static int sine(int angle)          /* 256 steps, 256 is one */
+{
+    static const u16 quarter[65] = {0, 6, 12, 18, 25, 31, 37, 43, 49, 56, 62, 68, 74, 80, 86, 92, 97, 103, 109, 115, 120, 126,
+        131, 136, 142, 147, 152, 157, 162, 167, 171, 176, 181, 185, 189, 193, 197, 201, 205, 209, 212, 216, 219, 222,
+        225, 228, 231, 234, 236, 238, 241, 243, 244, 246, 248, 249, 251, 252, 253, 254, 254, 255, 255, 255, 256};
+    int a = angle & 127, v = quarter[a > 64 ? 128 - a : a];
+    return angle & 128 ? -v : v;
+}
+
+/* A flat shape turned in space, as at SDRAM 0x60042A0: a title card's plates. shortcut: not cut off in front of the eye, no card needs it */
+static void turned(int front, const u8 *p)
+{
+    static const signed char shapes[12][4] = {          /* left, top, right, bottom */
+        {-19, -20, 19, 20}, {-21, -20, -19, 20}, {19, -20, 21, 20}, {-39, -15, 39, 15}, {-41, -15, -39, 15}, {-41, 15, 39, 17},
+        {-60, -8, 60, 8}, {-60, -10, 60, -8}, {-24, -25, 114, 25}, {-24, 25, 24, 101}, {-24, -27, 24, 27}, {-24, 27, 24, 29}};
+    const int16_t *w = (const int16_t *)p;
+    if (p[4] >= 12) { picture_unknown++; return; }
+    if ((((const u16 *)game_colours)[p[2]] >> 15 ^ layout->invert) != front || command >= limit) return;
+    int sa = sine(p[5]), ca = sine(p[5] + 64), sb = sine(p[6]), cb = sine(p[6] + 64), sg = sine(p[7]), cg = sine(p[7] + 64);
+    int plus = p[6] + p[5], minus = p[6] - p[5], ss = (sine(minus + 64) - sine(plus + 64)) >> 1;
+    const int m[3][2] = {{(cb * cg - ss * sg) >> 8, -ca * sg >> 8}, {(cb * sg + ss * cg) >> 8, ca * cg >> 8}, {-(sine(plus) + sine(minus)) >> 1, sa}};
+    volatile uint16_t *c = command;
+    for (int i = 0; i < 4; i++) {
+        int x = shapes[p[4]][(i + 1) & 2], y = shapes[p[4]][1 + (i & 2)], z = ((m[2][0] * x + m[2][1] * y) >> 8) + w[6];
+        if (z < 4) return;
+        c[6 + 2 * i] = ((((m[0][0] * x + m[0][1] * y) >> 8) + w[4]) * (65536 / z) >> 8) + 160;
+        c[7 + 2 * i] = ((((m[1][0] * x + m[1][1] * y) >> 8) + w[5]) * (65536 / z) >> 8) + 112;
+    }
+    c[0] = 4; c[2] = 0xC0; c[3] = (front ? 3 : 0) << 14 | 0x100 | p[2];
+    command += 16;
+}
+
+/* Where each dot of a picture ends up when a wave stretches it, as at SDRAM 0x60025F2. w: shrink factor, first and last phase, height of the wave. */
+static int wave(const int16_t *w, int from, int count, int16_t *to)
+{
+    int full = count * 256 / w[0], step = (w[2] - w[1]) * 256 / count, phase = w[1] * 256 + 127, sum = 0, at = 0x7F00;
+    for (int i = 0; i < count; i++, phase += step) sum += to[i] = 256 + (sine((phase >> 8) + 64) * w[3] >> 8);
+    if (sum <= 0) return 0;
+    int scale = (full << 16) / sum, left = from * 256 / w[0];
+    for (int i = 0; i < count; i++) { at += to[i] * scale; to[i] = left + (at >> 16); }     /* where the dot ends */
+    return left;
+}
+
+/* A title card's name: every line is stretched here, once, and then drawn as high as the wave makes it.
+   shortcut: no mirrored or half-bright ones, no card has them */
+static void waved(int front, const u8 *p)
+{
+    static int16_t right[320], under[256];
+    static u32 line[320 / 4];
+    const int16_t *w = (const int16_t *)p + 2;
+    const struct art *a = find(p[1] << 8 | p[2]);
+    if (!a || !(a->kind & FRONT) == front) return;
+    struct picture q = whole(a);
+    if (q.width > 320 || w[2] <= 0 || w[6] <= 0) return;
+    int x0 = w[0] + wave(w + 2, q.x, q.width, right), y0 = w[1] + wave(w + 6, q.y, q.high, under);
+    int first = x0 < 0 ? 0 : x0, wide = (w[0] + right[q.width - 1] < 320 ? w[0] + right[q.width - 1] : 320) - first;
+    wide = wide + 7 & ~7;
+    if (first + wide > 320) first = 320 - wide;
+    int oldest = SMALL;
+    for (int i = SMALL; i < SMALL + BIG; i++) if (slot[i].used < slot[oldest].used) oldest = i;
+    if (wide <= 0 || wide * q.high > BIG_SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; return; }
+    slot[oldest].art = 0;
+    slot[oldest].used = lists;
+    u32 at = slot_at(oldest);
+    for (int y = 0; y < q.high; y++, at += wide) {
+        int top = y ? w[1] + under[y - 1] : y0, high = w[1] + under[y] - top;
+        if (high <= 0 || top >= 224 || top + high <= 0) continue;
+        const volatile u8 *from = q.texels + y * q.wide;
+        memset(line, 0, wide);
+        for (int i = 0, x = x0 - first; i < q.width; i++) {
+            int end = w[0] + right[i] - first, dot = from[i];
+            for (; x < end; x++) if ((unsigned)x < (unsigned)wide) ((u8 *)line)[x] = dot;
+        }
+        volatile u32 *to = (volatile u32 *)(COMMANDS + (at >> 1));
+        for (int i = 0; i < wide / 4; i++) to[i] = line[i];
+        put(1, 0xA0, (front ? 3 : 0) << 14 | 0x100, at, wide / 8 << 8 | 1, first, top, first + wide - 1, top + high - 1);
+    }
+}
+
 static void mars(int front)
 {
     const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
@@ -310,6 +397,8 @@ static void mars(int front)
             if (front) { kept.x += w[1]; kept.y += w[2]; layer_move(w[1], w[2]); }
             p += 6;
             break;
+        case 12: turned(front, p); p += 14; break;
+        case 16: waved(front, p); p += 24; break;
         case 13:                                            /* a picture falls apart at once */
             if (front) { struct picture q = whole(find(p[1] << 8 | p[2])); layer_scatter(&q, 0, q.high, w[2], w[3], p[3], 0); }
             p += 8;

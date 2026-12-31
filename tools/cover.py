@@ -3,7 +3,8 @@
 
 Usage: python3 tools/cover.py OUT recording ... [--seeds N] [--passes N]    e.g. cover.py play act-01 act-02 act-03 act-04 act-05
 Runs each recording (made by tools/tours.py) and then made-up buttons from its start. Routines that are missing are added to build/m68c.seeds,
-everything is translated again, and it repeats. The result is build/hit/OUT.txt: F and a routine, or D and an address of data."""
+everything is translated again, and it repeats. The result is build/hit/OUT.txt: F and a routine, D and an address of data, or L for data that is only read while a stage loads.
+A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0."""
 import argparse
 import os
 import re
@@ -16,7 +17,7 @@ HIT, SEEDS, ROM = Path('build/hit'), Path('build/m68c.seeds'), 'local/ju.32x'
 SAVE = '''static void save(void) {
     FILE *h = fopen(getenv("HITS"),"w");
     for (u32 a=0; a<0x180000; a++) if (hits[a]) fprintf(h,"F %x\\n",a+0x880000);
-    for (u32 a=0; a<0x18000; a++) if (touched[a]) fprintf(h,"D %x\\n",(a<<4)+0x880000);
+    for (u32 a=0; a<0x18000; a++) if (touched[a]) fprintf(h,"%c %x\\n",touched[a] & 2 ? 'D' : 'L',(a<<4)+0x880000);
     fclose(h);
 }
 '''
@@ -33,10 +34,11 @@ def build():
     code = re.sub(r'static void F_([0-9a-f]+)\(void\) \{\n', lambda m: m[0] + f'    hits[0x{m[1]} - 0x880000] = 1;\n', Path('build/objects.c').read_text())
     (HIT/'objects.c').write_text(once(code, '#include "m68c.h"', '#include "m68c.h"\nextern u8 hits[];'))
     (HIT/'m68c.h').write_text(once(Path('tools/m68c.h').read_text(), '#else\nstatic inline const u8 *rom_ptr(u32 a) {',
-                                   '#else\nextern u8 touched[]; static inline const u8 *rom_ptr(u32 a) { touched[(a - 0x880000) >> 4] = 1;'))
+                                   '#else\nextern u8 touched[]; extern int phase; static inline const u8 *rom_ptr(u32 a) { touched[(a - 0x880000) >> 4] |= phase;'))
     main = once(Path('tools/m68c_check.c').read_text(), '#include "../saturn/engine/video.c"',
-                '#include "m68c.h"\nu8 touched[0x18000], hits[0x180000];\n#include "../../saturn/engine/video.c"')
+                '#include "m68c.h"\nu8 touched[0x18000], hits[0x180000]; int phase = 2;\n#include "../../saturn/engine/video.c"')
     main = once(main, '"../saturn/engine/game.c"', '"../../saturn/engine/game.c"')
+    main = once(main, 'static int phase = 2;', '')
     (HIT/'check.c').write_text(once(main, 'int main(int argc, char **argv) {\n', SAVE + 'int main(int argc, char **argv) {\n    atexit(save);\n'))
     subprocess.run(['cc', '-O1', f'-I{HIT}', '-Itools', '-w', HIT/'objects.c', HIT/'check.c', '-o', HIT/'check'], check=True)
 
@@ -49,7 +51,8 @@ def translate():
 def run(job):
     n, name, env = job
     out = HIT/f'{n}.tmp'
-    r = subprocess.run([HIT/'check', ROM, f'build/{name}/mid.bin', f'build/{name}/ram.bin'], env=dict(os.environ, HITS=str(out), **env),
+    files = ['/dev/null'] * 2 if name.startswith('boot-') else [f'build/{name}/mid.bin', f'build/{name}/ram.bin']
+    r = subprocess.run([HIT/'check', ROM, *files], env=dict(os.environ, HITS=str(out), **env),
                        capture_output=True, text=True, errors='replace')
     hits = set(out.read_text().splitlines())
     out.unlink()
@@ -65,7 +68,8 @@ def main():
     p.add_argument('--passes', type=int, default=20000)
     a = p.parse_args()
     jobs = [(name, env) for name in a.recordings for env in
-            [{}, {'PLAYERS': '1'}] + [{'FREE': '0', 'ROAM': f'{s},{a.passes}'} for s in range(a.seeds)]]
+            ([] if name.startswith('boot-') else [{}, {'PLAYERS': '1'}]) +
+            [dict({'BOOT': f'18,{name[5]},{name[6]}', 'ZONE0': '1'} if name.startswith('boot-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
     while True:
         build()
         with ThreadPoolExecutor(6) as pool: found = list(pool.map(run, [(n, *j) for n, j in enumerate(jobs)]))
@@ -77,7 +81,8 @@ def main():
         translate()
     hits = sorted(set().union(*(h for h, _ in found)))
     (HIT/f'{a.out}.txt').write_text('\n'.join(hits) + '\n')
-    print(sum(h[0] == 'F' for h in hits), 'routines,', len({int(h[2:], 16) >> 12 for h in hits if h[0] == 'D'}), 'pages of 4 KB')
+    play, load = ({int(h[2:], 16) >> 12 for h in hits if h[0] == k} for k in 'DL')
+    print(sum(h[0] == 'F' for h in hits), 'routines,', len(play), 'pages of 4 KB,', len(load - play), 'more while loading')
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-/* The game's own code with live pads, picture and sound: one act, from a state saved after its title card. tools/play.py makes the data.
+/* The game's own main loop with live pads, picture and sound: zone 0 and the World Entrance, loaded from the disc. tools/play.py makes the data.
    A pad log on the disc replaces the pads and is then compared with the host. */
 #include <janus.h>
 #include <string.h>
@@ -10,22 +10,27 @@
 
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
-enum { OPENING = 65536 + 65536 + 256 + 512, PICTURES = 704 * 1024 };
+enum { PICTURES = 704 * 1024, PAGE = 4096 };
 struct test { uint32_t passes, crc; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
                 starts, sounds, songs, pads, late; } volatile result ALIGNED;
 
 static uint8_t pictures[PICTURES] __attribute__((aligned(16), section(".lwram.bss.pictures")));     /* also the buffer while loading */
-static uint8_t opening[SECTORS(OPENING)] __attribute__((aligned(16), section(".lwram.bss.opening")));
 static uint8_t song[96 * 1024] __attribute__((aligned(16), section(".lwram.bss.song")));
-static uint8_t directory[PACK_SECTOR] ALIGNED, arts[SECTORS(20480)] ALIGNED, layout[PACK_SECTOR] ALIGNED, test[SECTORS(16384)] ALIGNED,
-               effect[SECTORS(32768)] ALIGNED;
+#define LOW __attribute__((aligned(16), section(".lwram.bss.small")))
+static uint8_t directory[PACK_SECTOR] LOW, arts[SECTORS(20480)] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(65536)] LOW, effect[SECTORS(32768)] LOW;
+static struct layout hidden;                /* no 32X pictures, while they are not loaded */
+static int loading, wanted, playing = -1;   /* songs */
+static const struct test *log;
+static struct pack pack;
 static struct music music;
 static struct effects effects;
 static volatile uint32_t fields;
 static volatile uint8_t asked[16];
 static volatile unsigned asked_in, asked_out;
 static volatile int quiet = 1;
+
+static void report(void);
 
 static int read_disc(void *context, uint32_t sector, uint32_t count, void *to)
 {
@@ -35,15 +40,11 @@ static int read_disc(void *context, uint32_t sector, uint32_t count, void *to)
 }
 
 void game_list(u32 a, u32 v) { picture_list(a, v); }
-/* Only for game_run, which this program does not use yet (E6). */
-int game_ready(void) { return 1; }
-void game_frame(void) {}
-
-/* The one song loaded is this zone's. shortcut: other songs are ignored, they come with loading per zone (E6). */
+/* shortcut: a song starts once the stage is loaded, and short ones within a stage are left out (S). */
 void game_sound(int number)
 {
     result.sounds++;
-    if (number < EFFECT_FIRST) result.songs = result.songs << 8 | number;
+    if (number < EFFECT_FIRST) { result.songs = result.songs << 8 | number; if (loading) wanted = number; }
     else if (asked_in - asked_out < sizeof asked) asked[asked_in++ % sizeof asked] = number;
 }
 
@@ -70,34 +71,56 @@ static uint8_t pad(uint8_t port)
         | d.pressed.button.right << 3 | d.pressed.button.left << 2 | d.pressed.button.down << 1 | d.pressed.button.up;
 }
 
-static int load(struct pack *pack)
+static int get(const char *name, int number, void *to, uint32_t space, uint32_t *size)
 {
-    uint32_t size = 0, song_size = 0;
-    int status = pack_load(pack, "OPEN", opening, sizeof opening, NULL);
-    if (!status) status = pack_load(pack, "ARTS", arts, sizeof arts, NULL);
-    if (!status) status = pack_load(pack, "LAYO", layout, sizeof layout, NULL);
-    if (!status) status = pack_load(pack, "FX_D", effect, sizeof effect, NULL);
-    if (!status) status = pack_load(pack, "NOTE", song, sizeof song, &song_size);
-    if (!status) status = pack_load(pack, "WAVE", pictures, sizeof pictures, &size);
-    if (!status && size > EFFECT_RAM) status = PACK_SPACE;
-    if (!status) music_start(&music, pictures, size, song, song_size, result.pal);
-    if (!status) status = pack_load(pack, "FX_W", pictures, sizeof pictures, &size);
-    if (!status) effects_start(&effects, pictures, size, effect, result.pal);
-    if (!status) status = pack_load(pack, "STAY", pictures, sizeof pictures, &size);
-    if (!status) picture_start((const struct layout *)layout, (const struct art *)arts, pictures, size, pictures);
-    if (!status) status = pack_load(pack, "PICS", pictures, sizeof pictures, NULL);
-    return status;
+    char id[5] = {name[0], name[1], name[2], name[3], 0};
+    if (number >= 0) { id[2] = "0123456789ABCDEF"[number >> 4]; id[3] = "0123456789ABCDEF"[number & 15]; }
+    return pack_load(&pack, id, to, space, size);
 }
 
-static void start(void)
+static void need(int status) { if (status) { result.status = status; report(); } }
+
+/* Before a mode starts: the game's data that only its loading reads goes where the pictures were. */
+void game_enter(void)
 {
-    const uint16_t *cells = (const uint16_t *)(opening + 65536), *colours = cells + 32768, *scroll = colours + 64;
-    memcpy(game_ram, opening, 65536);
-    for (int a = 0; a < 32768; a++) video_put(VIDEO_TILES, 2 * a, cells[a]);
-    for (int a = 0; a < 64; a++) { video_put(VIDEO_COLOURS, 2 * a, colours[a]); video_put(VIDEO_SCROLL, 2 * a, scroll[a]); }
-    memcpy(game_colours, scroll + 64, sizeof game_colours);
-    game_left = 0;
+    uint32_t size;
+    quiet = 1;
+    music_mute(1);
+    game_zone0();
+    loading = 1;
     result.starts++;
+    hidden = *(const struct layout *)layout;
+    hidden.count = 0;
+    picture_art(&hidden, (const struct art *)arts, NULL, 0);
+    need(get("LOAD", -1, pictures, sizeof pictures, &size));
+    const uint32_t *page = (const uint32_t *)pictures;              /* how many, their numbers, then from 4 KB on the pages */
+    for (uint32_t i = 0; i < page[0]; i++) game_page[page[1 + i]] = pictures + PAGE * (i + 1);
+}
+
+/* The game has unpacked its stage. The title card stands still for this. */
+static void loaded(void)
+{
+    uint32_t size, notes;
+    int zone = game_ram[0xdff3], known = 0;
+    const uint32_t *page = (const uint32_t *)pictures;
+    for (uint32_t i = 0; i < page[0]; i++) game_page[page[1 + i]] = NULL;
+    if (wanted != playing) {
+        known = !get("W_00", wanted, pictures, sizeof pictures, &size);
+        if (known) {
+            need(get("N_00", wanted, song, sizeof song, &notes));
+            music_start(&music, pictures, size, song, notes, result.pal);
+            playing = wanted;
+        }
+    } else known = 1;
+    need(get("A_00", zone, arts, sizeof arts, NULL));
+    need(get("L_00", zone, layout, sizeof layout, NULL));
+    need(get("S_00", zone, pictures, sizeof pictures, &size));
+    picture_art((const struct layout *)layout, (const struct art *)arts, pictures, size);
+    need(get("P_00", zone, pictures, sizeof pictures, NULL));
+    if (known) music_mute(0);
+    asked_out = asked_in;
+    quiet = 0;
+    loading = 0;
 }
 
 static void mirror(void)    /* for emulators that dump video memory only */
@@ -151,69 +174,71 @@ void user_init(void)
     vdp2_tvmd_display_set();
 }
 
+static cpu_perf_t perf;
+static uint32_t last;
+
+/* The game has made a picture and its display list. */
+void game_frame(void)
+{
+    static uint32_t frame, crc;
+    uint32_t handler = (uint32_t)game_ram[0xc033] << 16 | game_ram[0xc034] << 8 | game_ram[0xc035];
+    int fresh = loading && (handler == CARD || handler == PLAY);
+    if (fresh) loaded();
+    picture_sprites();
+    cpu_perf_stop(&perf);
+    uint32_t us = cpu_perf_us_get(&perf), test_time = log && !(frame & 63);
+    if (handler == PLAY && !fresh && !test_time && us > result.worst_us) { result.worst_us = us; result.worst_at = frame; }
+    if (test_time && frame) crc = pack_crc(crc, game_ram + STACK, 65536 - STACK);
+    result.passes = frame;
+    result.fields = fields;
+    result.lost = game_lost;
+    result.lost_count = game_lost_count;
+    result.unknown = picture_unknown;
+    result.no_art = picture_no_art;
+    result.loads = picture_loads;
+    if (log && frame == log->passes) { quiet = 1; result.crc = crc; result.done = 1; for (;;) { mirror(); vdp2_tvmd_vblank_in_next_wait(1); } }
+    mirror();
+    if (handler == PLAY && !fresh && !test_time) result.late += fields - last;      /* fields that showed the picture before again */
+    vdp2_tvmd_vblank_in_next_wait(1);
+    last = fields;
+    cpu_perf_clear(&perf);
+    cpu_perf_start(&perf);
+    smpc_peripheral_process();
+    int one = pad(1), two = pad(2);
+    result.pads |= one << 8 | two;
+    if (leaving()) report();
+    game_held[0] = log ? log->pad[frame][0] : one;
+    game_held[1] = log ? log->pad[frame][1] : two;
+    if (frame && !(*(volatile uint16_t *)0x25D00010 & 2)) result.unfinished++;
+    frame++;
+}
+
+void game_planes(void)
+{
+    picture_planes();
+    if (!(*(volatile uint16_t *)VDP2(TVSTAT) & 8)) result.outside++;
+}
+
 void main(void)
 {
-    static struct pack pack;
     static uint32_t fad;
-    uint32_t bytes;
-    const struct test *log = NULL;
+    uint32_t bytes, size = 0;
     result.magic = 0x4B43504C;
     result.pal = *(volatile uint16_t *)VDP2(TVSTAT) & 1;
     result.status = PACK_IO;
     disc_init();
     cpu_perf_init();
     music_init();
-    if (!disc_find("PLAY.PAK", &fad, &bytes)) {
-        result.status = pack_open(&pack, read_disc, &fad, bytes, directory);
-        if (!result.status) result.status = load(&pack);
-        if (!result.status && !pack_load(&pack, "TEST", test, sizeof test, NULL)) log = (const struct test *)test;
-    }
-    if (result.status) report();
-    start();
-    quiet = 0;
-    fields = 0;
-    int paused = 0, before = 0;
-    uint32_t passes = 0, crc = 0, last = 0;
-    for (;;) {
-        vdp2_tvmd_vblank_in_next_wait(1);
-        if (log && passes == log->passes) { quiet = 1; result.crc = crc; result.done = 1; mirror(); continue; }
-        if (passes && !paused && (!log || passes & 63)) result.late += fields - last - 1;       /* fields that showed the picture before again, without the test's own time */
-        last = fields;
-        cpu_perf_t perf;
-        cpu_perf_clear(&perf);
-        cpu_perf_start(&perf);
-        smpc_peripheral_process();
-        int one = pad(1), two = pad(2), start_pressed = (one | two) & 128;
-        result.pads |= one << 8 | two;
-        if (log) one = log->pad[passes][0], two = log->pad[passes][1];
-        else {
-            if (leaving()) report();
-            if (start_pressed && !before) { paused = !paused; quiet = paused; music_mute(paused); }     /* the original's pause waits for its interrupts */
-            before = start_pressed;
-            if (paused) continue;
-        }
-        game_held[0] = one & 127;
-        game_held[1] = two & 127;
-        if (passes && !(*(volatile uint16_t *)0x25D00010 & 2)) result.unfinished++;
-        game_interrupt();
-        picture_planes();
-        if (!(*(volatile uint16_t *)VDP2(TVSTAT) & 8)) result.outside++;
-        game_players();
-        game_objects();
-        if (game_left) start();                     /* shortcut: the act begins again, the next act comes with E6 */
-        picture_sprites();
-        cpu_perf_stop(&perf);
-        uint32_t us = cpu_perf_us_get(&perf);
-        if (us > result.worst_us) { result.worst_us = us; result.worst_at = passes; }
-        passes++;
-        if (log && !(passes & 63)) { game_ram[0xffd1] &= 0x7f; crc = pack_crc(crc, game_ram + STACK, 65536 - STACK); }
-        result.passes = passes;
-        result.fields = fields;
-        result.lost = game_lost;
-        result.lost_count = game_lost_count;
-        result.unknown = picture_unknown;
-        result.no_art = picture_no_art;
-        result.loads = picture_loads;
-        mirror();
-    }
+    if (disc_find("PLAY.PAK", &fad, &bytes)) report();
+    need(pack_open(&pack, read_disc, &fad, bytes, directory));
+    result.status = 0;
+    if (!get("TEST", -1, test, sizeof test, NULL)) log = (const struct test *)test;
+    need(get("FX_D", -1, effect, sizeof effect, NULL));
+    need(get("FX_W", -1, pictures, sizeof pictures, &size));
+    effects_start(&effects, pictures, size, effect, result.pal);
+    need(get("L_00", 0, layout, sizeof layout, NULL));
+    hidden = *(const struct layout *)layout;
+    picture_start(&hidden, (const struct art *)arts, NULL, 0, pictures);
+    game_new(0x18, 0, 1);
+    game_run();
 }
