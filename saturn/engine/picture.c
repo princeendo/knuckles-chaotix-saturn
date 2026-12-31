@@ -413,18 +413,52 @@ static void waved(int front, const u8 *p)
 
 /* Drawing since the last window stays inside it. */
 static volatile uint16_t *window;
+static int16_t bounds[4] = {0, 320, 0, 223};                /* left, right, top, bottom. Lists that follow stay inside too */
 static void window_end(void)
 {
     if (window) for (volatile uint16_t *c = window; c < command; c += 16) c[2] |= 0x400;
     window = 0;
 }
+static void window_begin(const int16_t *to)
+{
+    window_end();
+    for (int i = 0; i < 4; i++) bounds[i] = to[i];
+    if (command >= limit || (to[0] <= 0 && to[1] >= 319 && to[2] <= 0 && to[3] >= 223)) return;
+    command[0] = 8; command[6] = to[0] < 0 ? 0 : to[0]; command[7] = to[2] < 0 ? 0 : to[2];
+    command[10] = to[1] > 319 ? 319 : to[1]; command[11] = to[3] > 223 ? 223 : to[3];
+    command += 16;
+    window = command;
+}
+/* Rows of a colour that lies before the planes of the Genesis. The others are the back screen, see back(). */
+static void rows_front(void)
+{
+    int y = 0;
+    for (int i = 0; i < 62 && sky[i]; i += 2) {
+        u32 k = sky[i + 1] & 255;
+        if (k && ((const u16 *)game_colours)[k] >> 15 != layout->invert && command < limit) {
+            command[0] = 4; command[2] = 0xC0; command[3] = 3 << 14 | 0x100 | k;
+            command[6] = command[12] = 0; command[8] = command[10] = 319;
+            command[7] = command[9] = y; command[11] = command[13] = y + sky[i] - 1;
+            command += 16;
+        }
+        y += sky[i];
+    }
+}
 
 static void mars_list(int front);
-static void mars(int front) { mars_list(front); window_end(); }
+static void mars(int front)
+{
+    static int16_t before[4];
+    if (!layout->count) { bounds[0] = bounds[2] = 0; bounds[1] = 320; bounds[3] = 223; return; }     /* a stage loads. Its request to the 32X comes this way too: zone, act, characters */
+    if (front) rows_front();
+    else for (int i = 0; i < 4; i++) before[i] = bounds[i];
+    window_begin(before);
+    mars_list(front);
+    window_end();
+}
 static void mars_list(int front)
 {
     const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
-    if (!layout->count) return;                             /* a stage loads. Its request to the 32X comes this way too: zone, act, characters */
     while (p < end) {
         const int16_t *w = (const int16_t *)p;
         switch (p[0]) {
@@ -435,13 +469,7 @@ static void mars_list(int front)
             p += 6;
             break;
         case 7:                                             /* a window: left, right, top, bottom */
-            window_end();
-            if (command < limit) {
-                command[0] = 8; command[6] = w[1] < 0 ? 0 : w[1]; command[7] = w[3] < 0 ? 0 : w[3];
-                command[10] = w[2] > 319 ? 319 : w[2]; command[11] = w[4] > 223 ? 223 : w[4];
-                command += 16;
-                window = command;
-            }
+            window_begin(w + 1);
             p += 10;
             break;
         case 19:                                            /* pictures to unpack, group and place each. All are ready here */
