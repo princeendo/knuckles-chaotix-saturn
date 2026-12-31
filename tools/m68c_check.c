@@ -51,20 +51,23 @@ int main(int argc, char **argv) {
     unsigned passes = 0, exact = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
     static unsigned bad[65536], runs[256], kinds[256][64], same;
     clock_t spent = 0;
-    int before_objects = getenv("PLAYERS") != 0;      /* the first half of the pass instead, from ram.bin to mid.bin, without the pause at 0x884DAC, which waits for interrupts */
+    int before_objects = getenv("PLAYERS") != 0;      /* the first half of the pass instead, from ram.bin to mid.bin, with the interrupt between them */
     for (size_t i=0; i+RECORD <= m; i += RECORD) {
         size_t next = load(mid+i,start) + 1, wrong = 0;
         if ((next+1)*RECORD > k) break;
-        if (before_objects) {               
+        if (before_objects) {
             memcpy(want,start,65536);
             load(end+(next-1)*RECORD,start);
+            start[0xffd1] &= 0x7f;                              /* saved as the main loop clears it, before the write */
             held[0] = want[0xc13c]; held[1] = want[0xc14c];
         } else load(end+next*RECORD,want);
         memcpy(ram,start,65536);
         memset(&cpu,0,sizeof cpu); cpu.a[7] = top;
         unsigned before = lost_count; clock_t t = clock();
-        static const u32 objects[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x890438, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
-        for (const u32 *c = before_objects ? players : objects; *c; c++) { cpu.a[7] = top; dispatch(*c); }
+        static const u32 objects[] = {0x891d30, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, players[] = {0x884d58, 0x890438, 0x884dac, 0x8910ba, 0x889c10, 0x88804a, 0x8b167c, 0};
+        for (const u32 *c = before_objects ? players : objects; *c; c++) {
+            if (*c == 0x884dac && (ram[0xc13d] | ram[0xc14d]) & 0x80) continue;        /* Start pressed: the pause waits for interrupts */
+            cpu.a[7] = top; dispatch(*c); }
         spent += clock() - t;
         if (argc > 7 && i/RECORD >= (size_t)atoi(argv[5]) && (i/RECORD - atoi(argv[5])) % atoi(argv[6]) == 0 && (i/RECORD - atoi(argv[5])) / atoi(argv[6]) < (size_t)atoi(argv[7])) printf("crc %08x\n",crc32(ram,65536));
 

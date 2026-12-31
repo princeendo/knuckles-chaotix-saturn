@@ -258,3 +258,14 @@ Uncertain: everything on a console. The new reader has only run in emulators her
 **Object code made by machine, correction, 2026-12-30 (P2):** commits 8e9fddc and 776b1df contained a translator error. Every counted loop (`dbra`) ran once instead of its full count, 175 places. The SH-2 matched the host only because both ran the same wrong C, so "equal to the host" says nothing about the original. The comparison with the original found it, in the remapped pad byte at FFC13F. Fixed in tools/m68c.py, and tests/test_m68c.py runs a counted loop through the translator (it fails on the old version). The test is skipped where capstone is not installed. All figures from before this entry are void.
 
 The comparison now also covers the first half of a pass, pads to players (`PLAYERS=1`), with three-button pads that hold the recorded buttons. No recorded pass is equal in all 64 KiB yet. Part of the difference is state of the interrupt and of the SH-2, which the comparison does not run. Not every difference is explained.
+
+**Machine-made code equal to the original, 2026-12-30 (P2):** comparing with the original found five more translator faults after the loop error, all fixed and each with a case in tests/test_m68c.py: `rts` to an address the same routine pushed with `pea` left the C function, the flags of a called routine were lost, moves to and from the status register were dropped, and capstone gives the address of a `movem` table in the code 2 bytes too low. The first of these cut the display loop at 0x880F40 short after one object, so the SH-2 times logged by earlier commits were also too low.
+
+Result, all 64 KiB compared except 512 bytes of stack, over 9,034 recorded passes in three recordings:
+
+| Half of the pass | route | encounter | duo |
+|---|---|---|---|
+| objects, second list, display list, loader | 1,036 of 1,047 | 5,877 of 5,888 | 1,974 of 2,099 |
+| interrupt, pads, players, camera, background | 1,027 of 1,047 | 5,861 of 5,888 | 1,849 of 2,099 |
+
+All differing passes of the object half lie in the first block of each recording (passes 0 to 19, 0 to 19 and 0 to 248), probably the stage introduction, which another loop may drive. Not checked. After that block the player half differs in 8 passes: 903 to 909 of encounter look like frames where the SH-2 was still busy, which the check treats as always idle, and one byte (FFE05C) in pass 259 of duo has no explanation. Passes with a new press of Start skip the pause routine. The recordings cover one stage only, so most of the 38,090 translated instructions have never run in a comparison.

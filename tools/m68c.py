@@ -96,7 +96,7 @@ def reglist(text):
 
 class Routine:
     def __init__(self, start):
-        self.start, self.code, self.calls, self.todo = start, {}, set(), [start]
+        self.start, self.code, self.calls, self.pushed, self.todo = start, {}, set(), set(), [start]
         while self.todo:
             a = self.todo.pop()
             while a not in self.code:
@@ -114,29 +114,35 @@ class Routine:
     def one(self, i):
         name, _, sz = i.mnemonic.partition('.')
         S = SIZE.get(sz, 16)
-        ops, nxt = split(i.op_str), i.address + i.size
+        text = i.op_str
+        if '(pc' in text and (name == 'movem' or name == 'btst' and text[0] == '#'):
+            # capstone forgets the word before the address and is 2 too low
+            d = word(i.address + 4)
+            d = (d ^ 0x8000) - 0x8000 if word(i.address) & 7 == 2 else (d & 0xFF ^ 0x80) - 0x80
+            text = re.sub(r'-?\$?[0-9a-f]+\(pc', f'${i.address + 4 + d:x}(pc', text)
+        ops, nxt = split(text), i.address + i.size
         target = lambda: int(re.search(r'\$([0-9a-f]+)', ops[-1])[1], 16)
         both = lambda s, d, body: f'{{ {s.pre} u32 {"ea = " + s.addr + "; u32 " if s.addr else ""}s = {s.read()}; {s.post} {{ {d.pre} {"u32 ea = " + d.addr + "; " if d.addr else ""}u32 t = {d.read()}, r; {body} {d.post} }} }}'
-        if name in ('rts',): return 'cpu.pc = R32(cpu_a7); cpu_a7 += 4; goto done;', True
-        if name == 'rte': return 'cpu.pc = R32(cpu_a7 + 2); cpu_a7 += 6; goto done;', True
+        if name in ('rts',): return 'cpu.pc = R32(cpu_a7); cpu_a7 += 4; goto back;', True
+        if name == 'rte': return 'cpu.pc = R32(cpu_a7 + 2); cpu_a7 += 6; goto back;', True
         if name in ('jsr', 'bsr', 'jmp'):
             indirect = '(' in ops[0]
-            call = lambda what: f'cpu_a7 -= 4; W32(cpu_a7, {nxt:#x}u); SAVE; {what} LOAD; if (cpu.pc != {nxt:#x}u) goto done;'
+            call = lambda what: f'cpu_a7 -= 4; W32(cpu_a7, {nxt:#x}u); SAVE; {what} LOAD; if (cpu.pc != {nxt:#x}u) goto back;'
             if not indirect:
                 t = target()
                 if t >> 15 == 1: t |= 0xFF0000
                 if not inside(t):       # the game keeps a jmp in work RAM and changes its address
                     ea = f'{{ u32 ea = R16({t:#x}u) == 0x4ef9 ? R32({t + 2:#x}u) : {t:#x}u; '
-                    return (ea + 'SAVE; dispatch(ea); LOAD; goto done; }', True) if name == 'jmp' else (ea + call('dispatch(ea);') + ' }', False)
+                    return (ea + 'SAVE; dispatch(ea); LOAD; goto back; }', True) if name == 'jmp' else (ea + call('dispatch(ea);') + ' }', False)
                 self.calls.add(t)
-                return (f'SAVE; F_{t:x}(); LOAD; goto done;', True) if name == 'jmp' else (call(f'F_{t:x}();'), False)
+                return (f'SAVE; F_{t:x}(); LOAD; goto back;', True) if name == 'jmp' else (call(f'F_{t:x}();'), False)
             o = Operand(ops[0], 32)
             if name == 'jmp' and 'pc' in ops[0]:
                 ts = table(target())
                 self.todo += ts
-                return f'switch ({o.addr}) {{ ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in dict.fromkeys(ts)) + f' }} {{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto done; }}', True
+                return f'switch ({o.addr}) {{ ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in dict.fromkeys(ts)) + f' }} {{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto back; }}', True
             if 'pc' in ops[0]: self.calls.update(table(target()))
-            if name == 'jmp': return f'{{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto done; }}', True
+            if name == 'jmp': return f'{{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto back; }}', True
             return f'{{ u32 ea = {o.addr}; {call("dispatch(ea);")} }}', False
         if name == 'dbra': name = 'dbf'         # 'ra' means always for a branch, but never stop early for a loop
         if name.startswith('db') and name[2:] in COND:
@@ -150,8 +156,12 @@ class Routine:
             d = Operand(ops[0], 8)
             return f'{{ {d.pre} {"u32 ea = " + d.addr + ";" if d.addr else ""} {d.write(f"({COND[name[1:]]} ? 0xffu : 0u)")} {d.post} }}', False
         if name == 'nop': return ';', False
-        if name in ('move', 'andi', 'ori', 'eori') and ops[-1] in ('sr', 'ccr'): return '; /* interrupt mask or flags */', False
-        if name == 'move' and ops[0] == 'sr': return f'{{ {Operand(ops[1], 16).pre} }}', False
+        if name in ('move', 'andi', 'ori', 'eori') and ops[-1] in ('sr', 'ccr'):      # flags only, there is no interrupt mask
+            o, op = Operand(ops[0], 16), {'move': '', 'andi': 'FLAGS & ', 'ori': 'FLAGS | ', 'eori': 'FLAGS ^ '}[name]
+            return f'{{ {o.pre} u32 {"ea = " + o.addr + "; u32 " if o.addr else ""}s = {op}{o.read()}; {o.post} SETFLAGS(s); }}', False
+        if name == 'move' and ops[0] == 'sr':
+            d = Operand(ops[1], 16)
+            return f'{{ {d.pre} {"u32 ea = " + d.addr + ";" if d.addr else ""} u32 r = FLAGS; {d.write("r")} {d.post} }}', False
         if name == 'movem':
             n, load = S // 8, not re.match(r'[ad]\d', ops[0])
             regs, mem = reglist(ops[1 if load else 0]), ops[0 if load else 1]
@@ -160,6 +170,9 @@ class Routine:
             o = Operand(mem.rstrip('+') if mem.endswith('+') else mem, S)
             out = f'{{ u32 ea = {o.addr}; ' + ' '.join((f'cpu_{r} = SX{S}(R{S}(ea + {k * n}));' if load else f'W{S}(ea + {k * n}, cpu_{r});') for k, r in enumerate(regs))
             return out + (f' cpu_{mem[1:3]} = ea + {n * len(regs)};' if mem.endswith('+') else '') + ' }', False
+        if name == 'pea' and (m := re.fullmatch(r'\$([0-9a-f]+)(\(pc\)|\.l)', ops[0])) and 0x880000 <= int(m[1], 16) < 0xA00000 and not int(m[1], 16) & 1:
+            self.pushed.add(int(m[1], 16))      # the game returns to it with rts
+            self.todo.append(int(m[1], 16))
         if name in ('lea', 'pea'):
             o = Operand(ops[0], 32)
             return (f'cpu_{ops[1]} = {o.addr};' if name == 'lea' else f'{{ u32 ea = {o.addr}; cpu_a7 -= 4; W32(cpu_a7, ea); }}'), False
@@ -212,16 +225,17 @@ class Routine:
         raise ValueError(i.op_str)
 
     def text(self):
-        """Only registers the routine names are copied in, only those it changes are copied back."""
+        """Only registers the routine names are copied in, only those it changes are copied back.
+        Flags always are: the game often tests the flags a called routine left."""
         code = '\n'.join(f'L_{a:x}: {self.code[a]}' for a in sorted(self.code))
         used = sorted(set(re.findall(r'cpu_([ad][0-7])', code)))
         changed = [r for r in used if re.search(rf'cpu_{r} (?:=|\+=|-=) ', code)]
-        keep = 'fx' in code or 'ADD(' in code or 'SUB(' in code
-        save = ' '.join(f'cpu.{r[0]}[{r[1]}] = cpu_{r};' for r in changed) + (' cpu.x = fx;' if keep else '')
-        load = ' '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}];' for r in used) + (' fx = cpu.x;' if keep else '')
-        head = ('u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in used) + '; ' if used else '') + 'u32 fn = 0, fz = 0, fv = 0, fc = 0, fx' + (' = cpu.x;' if keep else ';')
+        save = ' '.join(f'cpu.{r[0]}[{r[1]}] = cpu_{r};' for r in changed) + ' cpu.n = fn; cpu.z = fz; cpu.v = fv; cpu.c = fc; cpu.x = fx;'
+        load = ' '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}];' for r in used) + ' fn = cpu.n; fz = cpu.z; fv = cpu.v; fc = cpu.c; fx = cpu.x;'
+        head = ('u32 ' + ', '.join(f'cpu_{r} = cpu.{r[0]}[{r[1]}]' for r in used) + '; ' if used else '') + 'u32 fn = cpu.n, fz = cpu.z, fv = cpu.v, fc = cpu.c, fx = cpu.x;'
+        back = 'back: switch (cpu.pc) { ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in sorted(self.pushed)) + ' }\n' if self.pushed else 'back:\n'
         return (f'static void F_{self.start:x}(void) {{\n    {head}\n    goto L_{self.start:x};\n' +
-                re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\ndone: {save}\n}}')
+                re.sub(r'\bLOAD;', load, re.sub(r'\bSAVE;', save, code)) + f'\n{back}done: {save}\n}}')
 
 
 def main():

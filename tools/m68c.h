@@ -2,7 +2,7 @@
 #include <stdint.h>
 typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8;
 typedef int32_t s32; typedef int16_t s16; typedef int8_t s8;
-struct cpu { u32 d[8], a[8], pc, x; };
+struct cpu { u32 d[8], a[8], pc, n, z, v, c, x; };
 extern struct cpu cpu;
 extern u8 *work_ram;                    /* 64 KiB, big endian */
 extern const u8 *game_rom;              /* 3 MiB */
@@ -66,3 +66,6 @@ void W8f(u32 a, u32 v), W16f(u32 a, u32 v), W32f(u32 a, u32 v);
 #define ADD(S) (r = (t + s) & M##S, fn = r & H##S, fz = r, fv = (s ^ r) & (t ^ r) & H##S, fx = fc = ((s & t) | ((s | t) & ~r)) & H##S)
 #define SUB(S) (r = (t - s) & M##S, fn = r & H##S, fz = r, fv = (s ^ t) & (r ^ t) & H##S, fx = fc = t < s)
 #define CMP(S) (r = (t - s) & M##S, fn = r & H##S, fz = r, fv = (s ^ t) & (r ^ t) & H##S, fc = t < s)
+/* The status register, flags only. fz is nonzero when Z is clear. */
+#define FLAGS ((fx ? 16u : 0) | (fn ? 8u : 0) | (fz ? 0 : 4u) | (fv ? 2u : 0) | (fc ? 1u : 0))
+#define SETFLAGS(s) (fx = (s) & 16, fn = (s) & 8, fz = ~(s) & 4, fv = (s) & 2, fc = (s) & 1)
