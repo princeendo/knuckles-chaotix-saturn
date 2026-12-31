@@ -20,6 +20,7 @@ void io_write(u32 a, u32 v, int size)
 {
     if (a - 0xc00000 < 8) video_port(a,v,size);
     else if (a - 0xa15200 < 512) { if (size == 1) game_colours[a & 511] = v; else put16(game_colours + (a & 511),v); }
+    else if (a == 0xa15112 || a == 0xa15110) game_list(a,v);
     else if (size == 1 && (a == 0xa10003 || a == 0xa10005)) pad_select[a == 0xa10005] = v >> 6 & 1;
 }
 
@@ -36,8 +37,8 @@ static void call(int n, u32 routine)
     GAME_CLOCK(n, dispatch(routine));
 }
 
-/* The interrupt at 884D58, then the main loop at 884D02 up to the objects */
-void game_players(void)
+/* The interrupt at 884D58 */
+void game_interrupt(void)
 {
     u8 *r = game_ram;
     r[0xffd1] |= 0x80;
@@ -53,6 +54,12 @@ void game_players(void)
     call(5,0x8f41b4);
     call(6,0x8f4c2c);                                   /* packed tiles, a few in each pass */
     put16(r+0xe004,get16(r+0xe004) + 1);
+}
+
+/* The main loop at 884D02 up to the objects */
+void game_players(void)
+{
+    u8 *r = game_ram;
     call(7,0x890438);
     /* shortcut: Start does nothing, because the pause waits for interrupts. Needs a pause of our own (E4). */
     if (!((r[0xc13d] | r[0xc14d]) & 0x80)) call(8,0x884dac);

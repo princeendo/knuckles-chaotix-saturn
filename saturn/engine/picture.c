@@ -1,0 +1,224 @@
+#include <janus.h>
+#include "picture.h"
+#include "game.h"
+
+#define VDP1REG(a) (*(volatile uint16_t *)(0x25D00000 + (a)))
+#define VDP2REG(a) (*(volatile uint16_t *)(0x25F80000 + (a)))
+#define CELLS ((volatile uint16_t *)0x25E00000)             /* bank A0: the game's video memory as it is */
+#define MAP(n) VDP2_VRAM_ADDR(2, 0x4000 * (n))
+#define LINES(n) VDP2_VRAM_ADDR(3, 0x400 * (n))
+#define BACK VDP2_VRAM_ADDR(3, 0x1FFFE)
+#define COLOURS ((volatile uint16_t *)0x25F00000)
+/* VDP1 memory: commands, the game's cells again, then 32X art. A Genesis sprite column is 8 dots wide in memory, as a texture is. */
+#define COMMANDS ((volatile uint16_t *)0x25C00000)
+enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, ART = TILES + TILE_BYTES, LIST = 512 };    /* two command lists, one is drawn while the other is built */
+
+u32 picture_unknown, picture_no_art;
+static const struct layout *layout;
+static const struct art *art;
+static u16 scroll[64], list[2][LIST], shown[256];
+static int filling, length[2], building = 1;
+static volatile uint16_t *command, *limit;
+
+static void pattern(int plane, u32 cell, u32 n)
+{
+    volatile uint16_t *p = (volatile uint16_t *)MAP(plane) + 2 * cell;
+    p[0] = p[4096] = (n >> 12 & 1) << 15 | (n >> 11 & 1) << 14 | (n >> 15) << 13 | (n >> 13 & 3);       /* 64 by 32 cells, twice */
+    p[1] = p[4097] = n & 0x7FF;
+}
+
+static void line(u32 word, u32 value)      /* a word of the game's scroll table: plane A and B in turn, the Saturn counts the other way */
+{
+    volatile uint16_t *p = (volatile uint16_t *)LINES(word & 1);
+    u32 y = word >> 1, step = 256 - layout->line_mask;     /* one entry for each line, 8 lines or the whole picture */
+    if (y & ~layout->line_mask) return;
+    for (u32 end = y + step; y < end; y++) p[2 * y] = -value & 0x1FF;
+}
+
+static u16 colour(u32 w)        /* the host emulator's five-bit value of each step */
+{
+    static const u8 level[] = {0, 6, 10, 14, 17, 21, 25, 29};
+    return level[w >> 9 & 7] << 10 | level[w >> 5 & 7] << 5 | level[w >> 1 & 7];
+}
+
+void video_put(int kind, u32 at, u32 value)
+{
+    if (kind == VIDEO_COLOURS) {
+        COLOURS[at >> 1] = colour(value);
+        if (at >> 1 == layout->back) *(volatile uint16_t *)BACK = colour(value);
+    } else if (kind == VIDEO_SCROLL) scroll[at >> 1] = value;
+    else {
+        CELLS[at >> 1] = value;
+        for (int n = 0; n < 2; n++) if (at - layout->plane[n] < 0x1000) { pattern(n, (at - layout->plane[n]) >> 1, value); return; }
+        COMMANDS[(TILES + at) >> 1] = value;
+        if (at - layout->lines < 896) line((at - layout->lines) >> 1, value);
+    }
+}
+
+void video_copy(u32 at, const u8 *from, u32 words)
+{
+    const uint16_t *p = (const uint16_t *)from, *end = p + words;
+    if (at + 2 * words > layout->plane[0] && at < layout->lines) {          /* may touch a map */
+        for (; p < end; at += 2) video_put(VIDEO_TILES, at, *p++);
+        return;
+    }
+    if (at == layout->lines && words <= 448 && layout->line_mask == 255) {     /* each pass: the short way */
+        volatile uint16_t *to = CELLS + (at >> 1), *a = (volatile uint16_t *)LINES(0), *b = (volatile uint16_t *)LINES(1);
+        for (; p < end; p += 2, to += 2, a += 2, b += 2) {
+            u32 v = p[0], w = p[1];
+            to[0] = v; to[1] = w; *a = -v & 0x1FF; *b = -w & 0x1FF;
+        }
+        return;
+    }
+    if (at + 2 * words > layout->lines && at < layout->lines + 896) {
+        for (; p < end; at += 2) video_put(VIDEO_TILES, at, *p++);
+        return;
+    }
+    volatile uint16_t *to = CELLS + (at >> 1), *also = COMMANDS + ((TILES + at) >> 1);
+    while (p < end) { uint16_t v = *p++; *to++ = v; *also++ = v; }
+}
+
+static void screen(int n)
+{
+    const vdp2_scrn_t which = n ? VDP2_SCRN_NBG1 : VDP2_SCRN_NBG0;
+    const vdp2_scrn_cell_format_t format = {
+        .scroll_screen = which, .ccc = VDP2_SCRN_CCC_PALETTE_16, .char_size = VDP2_SCRN_CHAR_SIZE_1X1, .pnd_size = 2,
+        .plane_size = VDP2_SCRN_PLANE_SIZE_1X1, .cpd_base = VDP2_VRAM_ADDR(0, 0), .palette_base = VDP2_CRAM_ADDR(0),
+    };
+    const vdp2_scrn_normal_map_t map = {.base_addr = {MAP(n), MAP(n), MAP(n), MAP(n)}};
+    vdp2_scrn_cell_format_set(&format, &map);
+    vdp2_scrn_ls_set(&(vdp2_scrn_ls_format_t){.scroll_screen = which, .table_base = LINES(n), .interval = 0, .type = VDP2_SCRN_LS_TYPE_HORZ});
+    vdp2_scrn_priority_set(which, 2);       /* the pattern's priority bit replaces bit 0: 2 or 3 */
+    vdp2_scrn_sf_set(which, VDP2_SCRN_SF_MODE_1, VDP2_SCRN_SF_TYPE_CELL_PRIORITY, VDP2_SCRN_SF_CODE_A);
+}
+
+void picture_start(const struct layout *l, const struct art *a, const u8 *textures, u32 bytes)
+{
+    layout = l;
+    art = a;
+    for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)textures)[i];
+    screen(0);
+    screen(1);
+    /* Names in B0, cells in A0, as measured in saturn/scene. */
+    const vdp2_vram_cycp_t reads = {.pt = {{.raw = 0xFFFF45FF}, {.raw = 0xFFFFFFFF}, {.raw = 0x01FFFFFF}, {.raw = 0xFFFFFFFF}}};
+    vdp2_vram_cycp_set(&reads);
+    for (int i = 0; i < 4; i++) vdp2_sprite_priority_set(i, i + 1);
+    vdp2_regs_get()->spctl = 0;             /* type 0: two priority bits, 11 colour bits */
+    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1);
+    vdp2_sync();
+    vdp2_sync_wait();
+    for (int a = 0; a <= 10; a += 2) VDP1REG(a) = 0;        /* swap and erase every field, each list is started by hand */
+    VDP1REG(10) = 320 / 8 << 9 | 223;
+    static const uint16_t setup[2][16] = {{9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 319, 223}, {0x100A, 0x40 >> 3}};      /* then jump to a list */
+    for (int i = 0; i < 32; i++) COMMANDS[i] = setup[i / 16][i % 16];
+    COMMANDS[0x40 >> 1] = 0x8000;
+    for (int i = 0; i < 256; i++) COLOURS[256 + i] = shown[i] = 0;
+    VDP1REG(4) = 2;                         /* draw from the top after each swap */
+}
+
+void picture_list(u32 a, u32 v)
+{
+    if (a == 0xa15110) length[filling ^= 1] = 0;
+    else if (length[filling] < LIST) list[filling][length[filling]++] = v;
+}
+
+void picture_planes(void)
+{
+    VDP2REG(0x70) = VDP2REG(0x80) = 0;
+    VDP2REG(0x74) = scroll[0] & 255;
+    VDP2REG(0x84) = scroll[1] & 255;
+    const uint16_t *mars = (const uint16_t *)game_colours;
+    for (int i = 0; i < 256; i++) if (shown[i] != mars[i]) COLOURS[256 + i] = (shown[i] = mars[i]) & 0x7FFF;
+}
+
+static void put(u16 control, u16 mode, u16 color, u32 texture, u16 size, int x, int y, int x2, int y2)
+{
+    if (command >= limit) return;
+    volatile uint16_t *c = command;
+    c[0] = control; c[2] = mode; c[3] = color; c[4] = texture >> 3; c[5] = size; c[6] = x; c[7] = y;
+    if (control & 1) { c[8] = c[9] = 0; c[10] = x2; c[11] = y2; }
+    command += 16;
+}
+
+static void genesis(void)
+{
+    struct { u16 y, size, tile, x; } s[80];
+    int n = 0;
+    const uint16_t *table = (const uint16_t *)(game_ram + 0xca9e);      /* what the next pass sends to video memory */
+    u32 k = 0;
+    do {
+        const uint16_t *p = table + 4 * k;
+        s[n].y = p[0]; s[n].size = p[1]; s[n].tile = p[2]; s[n].x = p[3];
+        k = s[n].size & 127;
+    } while (++n < 80 && k && k < 80);
+    while (n--) {                           /* the first is on top */
+        int x = (s[n].x & 0x1FF) - 128, y = (s[n].y & 0x3FF) - 128, w = (s[n].size >> 10 & 3) + 1, h = (s[n].size >> 8 & 3) + 1;
+        u32 tile = s[n].tile, at = TILES + (tile & 0x7FF) * 32;
+        if (x <= -32 || x >= 320 || y <= -32 || y >= 224) continue;
+        for (int i = 0; i < w; i++, at += 32 * h)
+            put((tile >> 11 & 3) << 4, 0x80, (tile >> 15 ? 2 : 1) << 14 | (tile >> 13 & 3) << 4, at, 1 << 8 | 8 * h,
+                x + 8 * (tile & 0x800 ? w - 1 - i : i), y, 0, 0);
+    }
+}
+
+static const struct art *find(u32 key)
+{
+    int low = 0, high = layout->count;
+    while (low < high) {
+        int i = (low + high) >> 1;
+        u32 k = art[i].group << 16 | art[i].number << 8 | art[i].half;
+        if (k == key) return art + i;
+        if (k < key) low = i + 1; else high = i;
+    }
+    picture_no_art++;
+    return 0;
+}
+
+static void mars(int front)
+{
+    const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
+    int dx = 0, dy = 0;
+    while (p < end) switch (p[0]) {
+    case 1: case 23: {
+        const int16_t *w = (const int16_t *)p;
+        u32 flags = p[3];
+        const struct art *a = find(p[1] << 16 | p[2] << 8 | (flags >> 2 & 1));
+        p += 12;
+        if (!a || a->front != front) break;
+        int high = a->size & 255, wide = (a->size >> 8) * 8, sx = (u16)w[4], sy = (u16)w[5];
+        int x = flags & 1 ? -a->x - a->width : a->x, y = flags & 2 ? -a->y - high : a->y;
+        int dw = a->width, dh = high, full = wide;
+        if (sx != 256 || sy != 256) {
+            if (!sx || !sy) break;
+            x = (x * 256 - (x < 0 ? sx - 1 : 0)) / sx;      /* rounds down */
+            y = (y * 256 - (y < 0 ? sy - 1 : 0)) / sy;
+            dw = dw * 256 / sx; dh = dh * 256 / sy; full = wide * dw / a->width;
+        }
+        x += w[2] + dx; y += w[3] + dy;
+        if (x >= 320 || y >= 224 || x + dw <= 0 || y + dh <= 0) break;
+        if (flags & 1) x -= full - dw;                      /* the padding is on the right */
+        put((dw != a->width || dh != high) | (flags & 3) << 4, 0xA0, (front ? 3 : 0) << 14 | 0x100, ART + a->texture, a->size, x, y, x + full - 1, y + dh - 1);
+        break; }
+    case 6: { const int16_t *w = (const int16_t *)p; (void)w; p += 6; break; }
+    case 10: picture_unknown++; p += 4 + 4 * p[3]; break;
+    case 14: picture_unknown++; p += 8; break;
+    case 17: picture_unknown++; p += p[1] ? 8 : 10; break;
+    case 26: return;
+    default: picture_unknown++; return;
+    }
+}
+
+/* Called at the end of a pass. The next swap of buffers starts the list and the one after shows it, over the planes of two passes
+   later, as in the original. A pass that takes too long shows the last list again. */
+void picture_sprites(void)
+{
+    u32 start = 0x40 + building * HALF;
+    command = COMMANDS + (start >> 1);
+    limit = command + ((HALF - 0x60) >> 1);
+    mars(0);
+    genesis();
+    mars(1);
+    command[0] = 0x8000;
+    COMMANDS[17] = start >> 3;
+    building ^= 1;
+}

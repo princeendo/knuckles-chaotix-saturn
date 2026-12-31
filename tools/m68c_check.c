@@ -20,6 +20,7 @@ static u32 tell[64]; static int told, busy_passes;
 enum { VIDEO = 65536 + 256 };
 static u16 shown[VIDEO/2], *seen;
 void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
+void game_list(u32 a, u32 v) { (void)a; (void)v; }
 void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
 void missing(u32 a) { game_lost = a; game_lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
 static u32 crc32(const u8 *p, u32 n) { u32 c = ~0u; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
@@ -48,7 +49,7 @@ static int run_free(const u8 *end, size_t n, size_t first) {
         int late = game_late;
         memset(&cpu,0,sizeof cpu);
         alarm(20);
-        game_players(); game_objects();
+        game_interrupt(); game_players(); game_objects();
         int wrong = 0;
         for (int a=STACK; a<65536; a++) if (ram[a] != want[a] && !(a == 0xffd1 && !((ram[a] ^ want[a]) & 0x7f))) { if (wrong++ < 12) printf("pass %zu: %04x %02x/%02x\n",i,a,ram[a],want[a]); }
         if (log) {              /* for tools/engine.py: pads, late, 0, CRC of work RAM, CRC of cells and maps */
@@ -101,7 +102,7 @@ int main(int argc, char **argv) {
         memcpy(ram,start,65536);
         memset(&cpu,0,sizeof cpu);
         unsigned before = game_lost_count; clock_t t = clock();
-        if (before_objects) game_players(); else game_objects();
+        if (before_objects) { game_interrupt(); game_players(); } else game_objects();
         spent += clock() - t;
         if (argc > 7 && i/RECORD >= (size_t)atoi(argv[5]) && (i/RECORD - atoi(argv[5])) % atoi(argv[6]) == 0 && (i/RECORD - atoi(argv[5])) / atoi(argv[6]) < (size_t)atoi(argv[7])) printf("crc %08x\n",crc32(ram,65536));
 

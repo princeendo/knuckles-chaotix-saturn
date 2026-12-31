@@ -1,0 +1,11 @@
+/* The running game's picture: both planes on VDP2, Genesis and 32X sprites on VDP1. */
+#pragma once
+#include "video.h"
+/* Made by tools/engine.py. Addresses are places in the game's video memory. */
+struct layout { u16 plane[2], lines, sprites, back, line_mask, count, unused; };
+struct art { u8 group, number, half, front; int16_t x, y; u16 width, size; uint32_t texture; };   /* sorted by the first three. texture counts bytes */
+void picture_start(const struct layout *, const struct art *, const u8 *textures, u32 bytes);
+void picture_list(u32 a, u32 v);            /* a write of the game to the 32X display list port */
+void picture_planes(void);                  /* in vertical blank, after the game's transfers */
+void picture_sprites(void);                 /* after it. Draws the last whole list */
+extern u32 picture_unknown, picture_no_art; /* list commands and pictures that were left out */
