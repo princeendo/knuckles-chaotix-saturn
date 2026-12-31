@@ -1,0 +1,145 @@
+/* Standalone menu study. No game code, media or save access. */
+#include <janus.h>
+#define MAP VDP2_VRAM_ADDR(2,0)
+#define SKY VDP2_VRAM_ADDR(3,0x1fc00)
+static uint16_t cells[28][40][8][2];
+static rgb1555_t sky[224];
+volatile uint32_t result[5];
+static int mode, screen, page, phase=2, flat;
+static const uint8_t glyph[][7]={
+ {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{15,16,16,16,16,16,15},
+ {30,17,17,17,17,17,30},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
+ {15,16,16,23,17,17,15},{17,17,17,31,17,17,17},{31,4,4,4,4,4,31},
+ {7,2,2,2,2,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
+ {17,27,21,21,17,17,17},{17,25,25,21,19,19,17},{14,17,17,17,17,17,14},
+ {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},
+ {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},
+ {17,17,17,17,17,10,4},{17,17,17,21,21,21,10},{17,17,10,4,10,17,17},
+ {17,17,10,4,4,4,4},{31,1,2,4,8,16,31},
+ {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
+ {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
+ {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
+ {14,17,17,15,1,1,14}
+};
+static void box(int x,int y,int w,int h,int ink)
+{
+    for(int v=y;v<y+h;v++) for(int u=x;u<x+w;u++){
+        uint16_t *p=&cells[v/8][u/8][v%8][u/4%2];
+        unsigned shift=12-4*(u%4);
+        *p=(*p&~(15<<shift))|(ink<<shift);
+    }
+}
+static void text(int x,int y,const char *s,int z,int ink)
+{
+    for(;*s;s++,x+=6*z){
+        if(*s==' ') continue;
+        unsigned k=*s>='A'?*s-'A':26+*s-'0';
+        if(k>=36 || x+5*z>320) continue;
+        for(int r=0;r<7;r++) for(int c=0;c<5;c++)
+            if(glyph[k][r]&(16>>c)) box(x+c*z,y+r*z,z,z,ink);
+    }
+}
+static const char *const exhibits[][3]={
+ {"TWO DATES","TITLE SCREEN   APRIL 1994","HEADER   JULY 1994"},
+ {"LINKED","EITHER PLAYER CAN CARRY","HOLD B NEARBY THEN RELEASE"},
+ {"TEAM 32X","JAPAN   21 APRIL 1995","ONE OR TWO PLAYERS"},
+ {"RING TURN","REPEATED SPIKE HITS CAN TRIGGER","A 256 FRAME RECOVERY SPIN"},
+ {"THE PORT","SOLO PLAY ON A STOCK SATURN","THE FULL GAME IS IN PROGRESS"},
+ {"SKY LAB","224 LINES   448 BYTES","ONE BACKDROP COLOR PER LINE"}
+};
+static const int stops[][6]={{3,13,26,19,28,30},{6,9,23,25,22,19},{8,5,19,31,17,8},{5,3,13,19,12,12},{1,2,7,7,8,16}};
+static void paint(void)
+{
+    int t=screen==2?phase:mode*2;
+    const int *v=stops[t];
+    for(int y=0;y<224;y++){
+        int a=screen==2 && flat?64:y>128?128:y;
+        int r=(v[0]*(128-a)+v[3]*a)>>7;
+        int g=(v[1]*(128-a)+v[4]*a)>>7;
+        int b=(v[2]*(128-a)+v[5]*a)>>7;
+        sky[y]=RGB1555(0,r,g,b);
+    }
+    box(0,0,320,224,0);
+    for(int j=-27;j<=27;j++) for(int i=-27;i<=27;i++)
+        if(i*i+j*j<=729 && (j<8||j%4)) box(235+i,48+23*t+j,1,1,3);
+    for(int x=0;x<320;x+=2){
+        int a=x%98-49, b=x%54-27;
+        int y=139-(a<0?-a:a)/2-(b<0?-b:b)/2;
+        box(x,y,2,160-y,5);
+    }
+    box(0,153,320,71,1);
+    for(int j=0;j<12;j++) box(208+(j*37)%41,154+3*j,24-j,1,5);
+    box(16,13,119,17,1);
+    text(22,18,screen==3?"EXTRAS   MUSEUM":screen==2?"SATURN   SKY TEST":"MODE STUDY",1,4);
+    if(!screen){
+        const char *names[]={"ORIGINAL","SATURN","EXTRAS"};
+        for(int i=0;i<3;i++){
+            int x=mode==i?28:18,y=45+i*40;
+            box(x+3,y+3,144,32,1); box(x,y,144,32,i==mode?3:5);
+            box(x,y,4,32,i==mode?6:4);
+            text(x+15,y+9,names[i],2,i==mode?1:2);
+        }
+        text(20,196,"D PAD   MOVE       A OR START   OPEN",1,2);
+    }else if(screen==2){
+        text(18,164,flat?"FLAT SKY":"LINE COLOR",1,4);
+        for(int i=0;i<5;i++) box(18+i*24,178,20,4,i==phase?3:5);
+        text(18,196,"LEFT RIGHT   TIME    A   FLAT    B   BACK",1,2);
+    }else{
+        const char *original[]={"ORIGINAL","STANDARD GAME ENTRY PREVIEW","NO GAME DATA ON THIS DISC"};
+        const char *const *card=screen==1?original:exhibits[page];
+        box(16,52,288,111,1);box(16,52,288,3,4);
+        text(29,72,card[0],2,3);text(29,106,card[1],1,2);text(29,124,card[2],1,2);
+        if(screen==3) for(int i=0;i<6;i++) box(29+i*17,145,13,3,i==page?3:5);
+        text(20,196,screen==3?"LEFT RIGHT   EXHIBIT       B   BACK":"B   BACK",1,2);
+    }
+    vdp2_scrn_back_buffer_set(SKY,sky,224);
+    vdp2_scrn_back_sync();
+    volatile uint16_t *out=(volatile uint16_t *)VDP2_VRAM_ADDR(0,0);
+    const uint16_t *src=(const uint16_t *)cells;
+    for(unsigned i=0;i<sizeof cells/2;i++) out[i]=src[i];
+}
+static void sample(void *unused){(void)unused;smpc_peripheral_intback_issue();}
+void user_init(void)
+{
+    smpc_peripheral_init(); vdp_sync_vblank_out_set(sample,NULL);
+    vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_NONE,VDP2_TVMD_HORZ_NORMAL_A,VDP2_TVMD_VERT_224);
+}
+void main(void)
+{
+    const vdp2_scrn_cell_format_t fmt={.scroll_screen=VDP2_SCRN_NBG0,.ccc=VDP2_SCRN_CCC_PALETTE_16,
+        .char_size=VDP2_SCRN_CHAR_SIZE_1X1,.pnd_size=2,.plane_size=VDP2_SCRN_PLANE_SIZE_1X1,
+        .cpd_base=VDP2_VRAM_ADDR(0,0),.palette_base=VDP2_CRAM_ADDR(0)};
+    const vdp2_scrn_normal_map_t map={.base_addr={MAP,MAP,MAP,MAP}};
+    const vdp2_vram_cycp_t reads={.pt={{.raw=0xFFFF4FFF},{.raw=0xFFFFFFFF},{.raw=0x0FFFFFFF},{.raw=0xFFFFFFFF}}};
+    vdp2_scrn_cell_format_set(&fmt,&map);vdp2_vram_cycp_set(&reads);
+    vdp2_scrn_priority_set(VDP2_SCRN_NBG0,2);
+    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
+    volatile uint32_t *m=(volatile uint32_t *)MAP;
+    for(int y=0;y<28;y++) for(int x=0;x<40;x++) m[64*y+x]=40*y+x;
+    volatile uint16_t *pal=(volatile uint16_t *)VDP2_CRAM_ADDR(0);
+    const uint16_t colors[]={0,0x1821,0x7fff,0x2f9f,0x73ce,0x34c4,0x21df};
+    for(int i=0;i<7;i++)pal[i]=colors[i];
+    paint(); vdp2_tvmd_display_set();
+    unsigned old=0;
+    for(;;){
+        vdp2_sync(); vdp2_sync_wait(); smpc_peripheral_process();
+        unsigned held=0;
+        for(int i=1;i<=2;i++){
+            smpc_peripheral_digital_t d={0};
+            smpc_peripheral_digital_port(i,&d);
+            if(d.connected) held|=(d.pressed.button.up||d.pressed.button.left)
+              |(d.pressed.button.down||d.pressed.button.right)<<1
+              |(d.pressed.button.a||d.pressed.button.start)<<2|d.pressed.button.b<<3;
+        }
+        unsigned edge=held&~old; old=held;
+        if(edge){
+            int step=(edge&2)?1:(edge&1)?-1:0;
+            if(edge&8){screen=0;flat=0;}
+            else if(!screen){mode=(mode+step+3)%3;if(edge&4){screen=mode+1;page=0;}}
+            else if(screen==2){phase=(phase+step+5)%5;if(edge&4)flat^=1;}
+            else if(screen==3)page=(page+step+6)%6;
+            paint();
+        }
+        result[0]=0x534b5931; result[1]++; result[2]=mode; result[3]=screen; result[4]=page;
+    }
+}

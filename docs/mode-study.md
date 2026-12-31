@@ -47,3 +47,13 @@ The six pages are text-only. No prototype imagery ships with the reader. The mis
 | Painting the sky | This study and the VDP2 references above. Present the sunset as a proposed port feature. |
 
 For a later build, consider a paired exhibit showing the charge in both roles and an annotated recovery timeline. Use only approved material. Confirm the reader fits the target font and TV margins and handles a completely absent exhibit pack.
+
+## Standalone SH-2 disc
+
+Set JANUS_ROOT as in the README and run `python3 tools/showcase.py` from the repository root. Load build/showcase-any/showcase.cue with its adjacent showcase.iso. The program has its own project, hand-drawn glyphs and tile canvas. No commercial files, save writes, sound or game boot paths are present.
+
+- Either pad can navigate. A or Start opens a screen. B returns to the highlighted entry.
+- Original is an entry preview. Saturn cycles five sky palettes with the D-pad. A switches between the gradient and a solid sky. Extras browses six short exhibits.
+- This version uses a 35,840-byte foreground buffer and a separate 448-byte RGB1555 table. A screen change redraws the tiles. This is a standalone menu budget, not a per-frame gameplay benchmark.
+
+Run `python3 tools/showcase.py --test` for Chevoz captures (menu, sky, flat, museum and back) and Mednafen no-cart boot checks. Inspect the captures in build/showcase-any. The latter checks read a live main-loop counter and menu state from regional autosaves. They do not test controller input. Physical testing and integration into G2/G7 remain open.

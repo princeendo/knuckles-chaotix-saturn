@@ -380,3 +380,5 @@ Code size: `dispatch` was 89 KB of 523 and long routines with two entries were e
 Limits: other zones become zone 0 and other modes the World Entrance (`game_zone0`). Short songs within a stage are left out. The first, dark part of a title card shows no 32X pictures. Not tried on a console.
 
 **OPT-1f:** Ran `python3 budget.py` in local/x1 against the matching OPT-1a input and the three OPT-1e control and hit traces. All 368 layer entries fit individually in small slots. [Results and assumptions](docs/prototype-audit.md#optional-character-texture-budget). No integrated memory claim. Ran `make test` before and after.
+
+**OPT-9b:** Ran `python3 tools/showcase.py --test` and `make test` before and after the independent disc work. Chevoz rejected events after the capture end on the first attempt. Truncated each pad route to its capture. Reviewed menu, gradient, flat sky, Museum page four and Back. Mednafen no-cart NTSC and PAL booted at Original with 483 and 379 loop updates in separate 20-second checks. Static high RAM headroom 891,372 bytes, low 1,048,576. Checked the CUE/ISO ZIP with unzip. No physical test or Mednafen navigation claim.

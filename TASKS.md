@@ -187,3 +187,4 @@ Use the [handoff](docs/optional-work.md) only when asked to resume enhancements.
 - [x] OPT-14a. [Six sourced Museum pages](docs/mode-study.md#museum-editorial-notes--opt-14) with a missing-exhibit simulation. OPT-14 still needs native browsing and pack checks.
 - [x] OPT-2g. [Sunset and flat-sky comparison](docs/mode-study.md) with 224-line storage calculations. OPT-2a still needs the Botanic Base visibility mask and Saturn measurements.
 - [x] OPT-1f. [Five-layer sprite storage model](docs/prototype-audit.md#optional-character-texture-budget). Runtime fit remains part of OPT-4 through OPT-8.
+- [x] OPT-9b. [Native menu study](docs/mode-study.md#standalone-sh-2-disc), separate disc, sky toggle and six exhibits. Stock console and pad two still need physical checks.
