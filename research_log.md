@@ -341,4 +341,6 @@ Corrections and findings:
 
 **Ledger correction, 2026-12-31:** The earlier X1a entry refers to OPT-1a. The duplicate X1 label caused the audit edit to overwrite the special-stage test as well. Restored the main ledger and compared all text before Deferred enhancements with f2264ed. `make test` passed.
 
+**OPT-1c, prototype animation review:** Same private fingerprint as OPT-1a. Ran the private motion.py reader and checked the archive with unzip -t. The two characters share a palette. All 15 opaque colors occur in the emulator captures. Both turns use a separate hand and ring list. The first export check found identical Tails field-roll body images, so that static result was omitted. Eleven private GIFs decoded back to their source pixels and delays. Table timing assumes 60 updates per second. Stretch roll speed and a flight-like body study are illustrative. No reachability claim. Ran `make test` before and after.
+
 **OPT-2, 2026-12-31:** Recorded six zone sketches and stock-system checks. No effects implemented or budget reserved. `make test` before and after checks the unchanged port only.
