@@ -23,7 +23,7 @@ from engine import DISPLAY, art, layout, page, pages, translate
 from pack import pack
 from scene import Genesis, Mars, chunks
 
-OUT, SONGS, HEARD = Path('build/play'), ('01', '02', '03', '04', '05', '07', '09'), '05'
+OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '07', '09')
 STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 7: 'end-01'}
 POSES = {0: 91, 1: 112, 2: 112, 3: 124, 4: 110, 5: 45, 6: 44, 7: 105}      # how the World Entrance shows the characters nobody plays
 FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted'''.split()
@@ -120,17 +120,17 @@ def report(name, data, passes, crc):
     r = dict(zip(FIELDS, struct.unpack_from(FORMAT, data)))
     good = r['magic'] == 0x4B43504C and r['done'] and not r['status'] and (r['passes'], r['crc']) == (passes, crc) and not r['lost_count'] and not r['unknown']
     print(f'{name}: {"equal to the host" if good else f"FAILED, wanted crc {crc:x}"}, ' + ', '.join(f'{k} {v:x}' if k in ('lost', 'songs', 'crc', 'wanted') else f'{k} {v}' for k, v in r.items() if k != 'magic'))
-    return good
+    return good, f'{r["songs"] & 255:02x}'
 
 
-def heard():
-    """The first seconds of the song against the original's. The effects of the run play over it."""
+def heard(number):
+    """The first seconds of the last song loaded against the original's. The effects of the run play over it."""
     got = np.array(load(OUT/'play.wav'), float).mean(0)
     loud = np.abs(got) > .01
     start = len(got) - 1 - np.argmax(np.convolve(~loud[::-1], np.ones(RATE), 'valid') == RATE)      # after the last quiet second, which is loading
-    want = np.array(load(f'build/music/{HEARD}.wav'), float).mean(0)
+    want = np.array(load(f'build/music/{number}.wav'), float).mean(0)
     score, bands, lag = match(got[start:][:8 * RATE], want[:8 * RATE])
-    print(f'song {HEARD}: match {score:.3f}, dB by band', *(f'{v:+.1f}' for v in bands), f'peak {np.abs(got[start:]).max():.2f}')
+    print(f'song {number}: match {score:.3f}, dB by band', *(f'{v:+.1f}' for v in bands), f'peak {np.abs(got[start:]).max():.2f}')
     return score > .8
 
 
@@ -150,9 +150,10 @@ def main():
     log, crc = host(passes, seed)
     for region in ('ntsc', 'pal'):
         d = disc(items, region, log)
-        if region == 'ntsc': good &= report('Chevoz ntsc', chevoz(d, 'play', 2400 + passes * 5 // 4, '--png', OUT/'end.png', '--audio', OUT/'play.wav'), passes, crc)
-        good &= report(f'Mednafen {region}', mednafen(d, 'play', region, FORMAT, 60 + passes // 15), passes, crc)
-    good &= heard()
+        if region == 'ntsc':
+            equal, number = report('Chevoz ntsc', chevoz(d, 'play', 2400 + passes * 5 // 4, '--png', OUT/'end.png', '--audio', OUT/'play.wav'), passes, crc)
+            good &= equal and heard(number)
+        good &= report(f'Mednafen {region}', mednafen(d, 'play', region, FORMAT, 60 + passes // 15), passes, crc)[0]
     good &= live(disc(items, 'ntsc'))
     for region in ('pal', 'any'): disc(items, region)
     return not good
