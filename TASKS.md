@@ -65,8 +65,7 @@ How to read this list:
 
 ## X. Special and bonus stages
 
-- [x] X1a. [Prototype animation inventory](docs/prototype-audit.md), playback sample and effort assessment.
-- [ ] X1b. Deferred until Mighty is documented in C1 and enhancements resume. Compare both roles, timing and grip positions, then count missing frames. No runtime changes.
+- [ ] X1. Drawing test for the 3D special stage on Saturn. docs/composition.md judges it realistic with VDP1. Do this early, it is the largest technical risk left.
 - [ ] X2. Special stage rules, controls, objects and rewards.
 - [ ] X3. Six special stage courses, and the same with line walls, for one and two players.
 - [ ] X4. Bonus stage. Mode 0x50 at 0x8BCC9A, seen running.
@@ -140,5 +139,5 @@ How to read this list:
 
 The [Original / Saturn / Extras design](docs/enhancements.md) is outside the ordered port tasks. Skip this section when choosing the next port task. No release or hardware check depends on it.
 
-- [x] X1a. [Prototype animation inventory](docs/prototype-audit.md), playback sample and effort assessment.
-- [ ] X1b. Deferred until Mighty is documented in C1 and enhancements resume. Compare both roles, timing and grip positions, then count missing frames. No runtime changes.
+- [x] OPT-1a. [Prototype animation inventory](docs/prototype-audit.md), playback sample and effort assessment.
+- [ ] OPT-1b. Deferred until Mighty is documented in C1 and enhancements resume. Compare both roles, timing and grip positions, then count missing frames. No runtime changes.

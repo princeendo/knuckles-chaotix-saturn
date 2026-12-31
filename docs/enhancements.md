@@ -19,7 +19,7 @@ Keep the original roster and offer enhanced presentation and optional direct par
 
 Keep future enhancements optional. Retain stock 2 MiB support, native SH-2 execution and two-player controls. Review changes to gameplay, fidelity or hardware requirements with the owner before implementation.
 
-## X1 animation audit
+## OPT-1 animation audit
 
 Use only owner-supplied material. Keep inputs and derived files in `local/` or `build/`. Record the revision, fingerprint and commands privately. Publish only findings and limitations.
 

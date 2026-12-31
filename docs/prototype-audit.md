@@ -1,4 +1,4 @@
-# X1. Sonic Crackers animation evidence
+# OPT-1. Sonic Crackers animation evidence
 
 **Decision:** Investigate a fixed pair before a full roster addition. The prototype supplies movement art and separate tether components. It does not establish how many new drawings a Chaotix conversion needs. Mighty is still pending in C1. No port work depends on this audit.
 
