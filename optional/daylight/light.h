@@ -41,5 +41,16 @@ void daylight_flush(void)
 {
     if (!pending) return;
     for (int i=0; i<64; ++i) COLOURS[64+i] = next_bank[i];
+#ifdef LIGHT_FOREGROUND
+    /* VDP2 offset A applies only to NBG0. Leave shared sprite colours alone.
+       Interpolate the light removed from each channel in 8-bit units. */
+    int warm = daylight_phase <= 256 ? daylight_phase : 512 - daylight_phase;
+    int cool = daylight_phase <= 256 ? 0 : daylight_phase - 256;
+    VDP2REG(CLOFSL) = 0;
+    VDP2REG(COAR) = (-(( 8*warm + 76*cool + 128) >> 8)) & 511;
+    VDP2REG(COAG) = (-((36*warm + 68*cool + 128) >> 8)) & 511;
+    VDP2REG(COAB) = (-((54*warm + 32*cool + 128) >> 8)) & 511;
+    VDP2REG(CLOFEN) = daylight_phase ? 1 : 0;
+#endif
     pending = 0;
 }

@@ -10,7 +10,9 @@ import zlib
 root = Path.cwd()
 src = Path(__file__).resolve().parent
 base = root/'build/play'
-lab = root/'build/daylight'
+foreground = '--foreground' in sys.argv
+lab = root/'build'/('daylight-both' if foreground else 'daylight')
+bundle = 'botanic-both.zip' if foreground else 'botanic-live.zip'
 out = lab/'build/play'
 out.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(root/'tools'))
@@ -70,9 +72,12 @@ patch(main, 'static int leaving(', '#include "clock.h"\n\nstatic int leaving(')
 patch(main, '    picture_sprites();', '''    daylight_tick(!loading && handler == PLAY && !game_ram[0xdff3]);
     picture_sprites();''')
 patch(main, '    last = fields;', '    last = fields;\n    daylight_flush();')
-patch('saturn/play/CMakeLists.txt', '"KC PLAY"', '"KC DAYLIGHT"')
+if foreground:
+    patch(picture, '#include "light.h"', '#define LIGHT_FOREGROUND\n#include "light.h"')
+title = 'KC TWILIGHT' if foreground else 'KC DAYLIGHT'
+patch('saturn/play/CMakeLists.txt', '"KC PLAY"', f'"{title}"')
 d = play.disc(items, 'any')
-with zipfile.ZipFile(root/'build/botanic-live.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+with zipfile.ZipFile(root/'build'/bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
     for name in ('play.iso', 'play.cue'):
         archive.write(d/name, name)
 if '--check' in sys.argv:

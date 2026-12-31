@@ -194,3 +194,4 @@ Use the [handoff](docs/optional-work.md) only when asked to resume enhancements.
 - [x] OPT-9d. [Timed Botanic Base lighting](docs/mode-study.md#timed-lighting) on the private disc. Compare stepping and timing on hardware. See OPT-9e for live play.
 - [x] OPT-9e. [Playable Botanic Base lighting](optional/daylight/README.md) in a private stock-RAM disc. Automatic loop, R presets and L restart. Main port unchanged.
 - [ ] OPT-9f. On stock hardware, check OPT-9e with both pads through scrolling and act changes. Review stepped fades, late frames and return to normal colors outside Botanic Base. OPT-2a gradient and silhouettes remain separate.
+- [x] OPT-9g. [Playable foreground and background transitions](optional/daylight/README.md#foreground-and-background) in KC TWILIGHT. Compare with KC DAYLIGHT during OPT-9f, especially shadow detail near platform edges.

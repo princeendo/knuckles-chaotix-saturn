@@ -19,3 +19,16 @@ returning through Sunset for a 32-second round trip at nominal 60 or 50 Hz.
 It resets outside play. The game clock and stage progression are unchanged.
 Plane B alone uses CRAM entries 64–127. Black stays black during fades.
 Check palette stepping, scroll seams and responsiveness on stock hardware.
+
+## Foreground and background
+
+Add `--foreground` to the build command for the separate KC TWILIGHT disc.
+Extract `build/botanic-both.zip` into its own folder. The original experiment
+still builds as KC DAYLIGHT and uses a different staging directory and ZIP.
+Controls and timing are identical.
+
+The foreground uses VDP2 color offset A on NBG0 alone. Sunset subtracts
+8, 36 and 54 from red, green and blue respectively. Night subtracts 76,
+68 and 32. These are 8-bit channel units. Each channel follows the same
+phase as the distant palette. Original disables the offset. Check dark
+platform edges and foliage on a TV because offsets clip near black.
