@@ -13,7 +13,7 @@
 enum { OPENING = 65536 + 65536 + 256 + 512, PICTURES = 704 * 1024 };
 struct test { uint32_t passes, crc; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
-                starts, sounds, songs, pads; } volatile result ALIGNED;
+                starts, sounds, songs, pads, late; } volatile result ALIGNED;
 
 static uint8_t pictures[PICTURES] __attribute__((aligned(16), section(".lwram.bss.pictures")));     /* also the buffer while loading */
 static uint8_t opening[SECTORS(OPENING)] __attribute__((aligned(16), section(".lwram.bss.opening")));
@@ -117,9 +117,9 @@ static void report(void)
     dbgio_dev_font_load();
     for (;;) {
         smpc_peripheral_process();
-        dbgio_printf("\x1b[4;5HKC PLAY REPORT  %s\x1b[7;5HSTATUS %u  %s\x1b[9;5HPASSES %u  FIELDS %u\x1b[11;5HWORST %u US AT %u"
+        dbgio_printf("\x1b[4;5HKC PLAY REPORT  %s\x1b[7;5HSTATUS %u  %s\x1b[9;5HPASSES %u  LATE %u\x1b[11;5HWORST %u US AT %u"
             "\x1b[13;5HUNFINISHED %u  OUTSIDE %u\x1b[15;5HLOST %X TIMES %u\x1b[17;5HLIST %u  ART %u  LOADS %u\x1b[19;5HDISC FAULTS %u WAITS %u\x1b[22;5HPAD 1 %02X  PAD 2 %02X ",
-            result.pal ? "PAL" : "NTSC", (unsigned)result.status, result.status ? "DID NOT LOAD" : "OK", (unsigned)result.passes, (unsigned)result.fields,
+            result.pal ? "PAL" : "NTSC", (unsigned)result.status, result.status ? "DID NOT LOAD" : "OK", (unsigned)result.passes, (unsigned)result.late,
             (unsigned)result.worst_us, (unsigned)result.worst_at, (unsigned)result.unfinished, (unsigned)result.outside, (unsigned)result.lost,
             (unsigned)result.lost_count, (unsigned)result.unknown, (unsigned)result.no_art, (unsigned)result.loads,
             (unsigned)disc_faults.faults, (unsigned)disc_faults.waits, pad(1), pad(2));
@@ -170,10 +170,12 @@ void main(void)
     quiet = 0;
     fields = 0;
     int paused = 0, before = 0;
-    uint32_t passes = 0, crc = 0;
+    uint32_t passes = 0, crc = 0, last = 0;
     for (;;) {
         vdp2_tvmd_vblank_in_next_wait(1);
         if (log && passes == log->passes) { quiet = 1; result.crc = crc; result.done = 1; mirror(); continue; }
+        if (passes && !paused && (!log || passes & 63)) result.late += fields - last - 1;       /* fields that showed the picture before again, without the test's own time */
+        last = fields;
         cpu_perf_t perf;
         cpu_perf_clear(&perf);
         cpu_perf_start(&perf);

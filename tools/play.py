@@ -23,7 +23,7 @@ from scene import Genesis, Mars, chunks, swap
 
 OUT, ACT, SONG, START = Path('build/play'), 'act-01', '05', 0
 GROUPS_FROM = [f'act-0{n}' for n in range(1, 6)]
-FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads'''.split()
+FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late'''.split()
 FORMAT, SLOT = f'>{len(FIELDS)}I', 704 * 1024
 
 
