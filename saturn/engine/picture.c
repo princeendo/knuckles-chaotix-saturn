@@ -264,6 +264,7 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
 {
     const struct art *a = find(group << 8 | number);
     int half = flags >> 2 & 1;
+    if (a && a->kind & CUT) sprite(front, group, number + 128, flags, left, top, sx, sy);
     if (!a || !(a->kind & (half ? FRONT_HALF : FRONT)) == front) return;
     int high = a->size & 255, wide = (a->size >> 8) * 8;
     int x = flags & 1 ? -a->x - a->width : a->x, y = flags & 2 ? -a->y - high : a->y;

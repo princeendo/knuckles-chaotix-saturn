@@ -39,6 +39,9 @@ def lists(path):
 DISPLAY = {(19, n) for n in (1, 2, 3, *range(15, 27), 37, *range(47, 59), 62)}      # the score, time and rings
 
 
+HUGE = 23808       # HUGE_SLOT in saturn/engine/picture.c
+
+
 def art(m, wanted, room=1 << 30):
     """Rows and textures (those that stay in VDP1 memory, those that are loaded) for pictures given as (group, number).
     What does not fit into room is loaded too, first the largest that fit a small slot (SLOT in saturn/engine/picture.c)."""
@@ -66,8 +69,11 @@ def placed(m, wanted, moved):
         ranks = [{front(p + half) for p in used if p + half < 256} or {1} for half in (0, 128)]
         if len(ranks[0]) > 1: print(f'picture {group} {n} has both priorities')
         wide, loaded = w + 7 & ~7, group < 16 or m.long(0x6003614 + 4 * group) >> 24 == 2 or (group, n) in moved
-        at = textures[loaded].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(h)))
-        rows += struct.pack('>4B2h2HI', group, n, max(ranks[0]) | max(ranks[1]) << 1 | loaded << 2, 0, x, y, w, wide // 8 << 8 | h, at)
+        cut = h // 2 if loaded and wide * h > HUGE else h          # the lower half becomes number + 128, bit 3 tells
+        for k, (top, end) in enumerate(((0, cut), (cut, h))[:1 + (cut < h)]):
+            assert not k or (n < 128 and (group, n + 128) not in wanted and wide * (end - top) <= HUGE)
+            at = textures[loaded].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(top, end)))
+            rows += struct.pack('>4B2h2HI', group, n + 128 * k, max(ranks[0]) | max(ranks[1]) << 1 | loaded << 2 | (cut < h and not k) << 3, 0, x, y + top, w, wide // 8 << 8 | end - top, at)
     return rows, [bytes(t.data) for t in textures]
 
 

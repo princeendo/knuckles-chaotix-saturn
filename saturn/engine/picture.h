@@ -6,7 +6,7 @@ struct layout { u16 plane[2], lines, line_mask, count, invert; };    /* invert: 
 struct art { u8 group, number, kind, unused; int16_t x, y; u16 width, size; uint32_t texture; };   /* sorted by group and number */
 /* kind: in front of the planes, in front with colours 128 up (flag 4 of the list), and where texture counts from: the pictures that
    stay in VDP1 memory, or those that are loaded one by one */
-enum { FRONT = 1, FRONT_HALF = 2, LOADED = 4 };
+enum { FRONT = 1, FRONT_HALF = 2, LOADED = 4, CUT = 8 };
 void picture_start(const struct layout *, const struct art *, const u8 *stay, u32 bytes, const u8 *loaded);
 void picture_art(const struct layout *, const struct art *, const u8 *stay, u32 bytes);     /* other pictures, at the same place in memory */
 void picture_recast(void);                                /* the list of pictures and those not yet in VDP1 memory have changed */
