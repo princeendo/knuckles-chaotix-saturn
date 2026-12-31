@@ -11,7 +11,7 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { CAST = 240 * 1024, PICTURES = 224 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 67, BLOCK = 116 * 1024 };
+enum { CAST = 240 * 1024, PICTURES = 224 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 71, BLOCK = 116 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2], pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
                 starts, sounds, songs, pads, late, wanted, streamed, song_wait, song_dropped; } volatile result ALIGNED;

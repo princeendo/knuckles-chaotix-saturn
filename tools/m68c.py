@@ -9,6 +9,7 @@ HAND="address ..." leaves out routines that are written by hand elsewhere.
 Each routine becomes one C function. Calls push their return address, so code that drops it to skip its caller still works.
 """
 import collections
+import copy
 import os
 import re
 import struct
@@ -144,6 +145,9 @@ class Routine:
             o = Operand(ops[0], 32)
             if name == 'jmp' and ('pc' in ops[0] or i.address in LOOPS):
                 ts = LOOPS.get(i.address) or table(target())
+                if i.address in APART:
+                    self.calls.update(ts)
+                    return f'{{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto back; }}', True
                 self.todo += ts
                 return f'switch ({o.addr}) {{ ' + ' '.join(f'case {t:#x}u: goto L_{t:x};' for t in dict.fromkeys(ts)) + f' }} {{ u32 ea = {o.addr}; SAVE; dispatch(ea); LOAD; goto back; }}', True
             if 'pc' in ops[0]: self.calls.update(table(target()))
@@ -287,6 +291,8 @@ SHARED = 20
 
 # Jumps that are part of a loop. As calls they would nest, once for each row of a tile.
 LOOPS = {0x8f4992: [0x8f49b8, 0x8f49c2, 0x8f49ce, 0x8f49d8], 0x8f4d2a: list(range(0x8f4d2e, 0x8f4dae, 16))}
+# The jump to one of 34 parts of all bosses. As one routine they would all be in memory in every zone.
+APART = {0x8acbfc}
 WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', 'b078e00467fa')]
                                             # tst.b FFD1, bpl or beq to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
                                             # With another target, bpl is work that goes on until the frame comes
@@ -335,16 +341,14 @@ def main():
     read = lambda path: {int(l, 16) for l in open(path)}
     zones = [read(p) for p in os.environ.get('ZONES', '').split()]
     only = set().union(*zones) if zones else read(os.environ['ONLY']) if 'ONLY' in os.environ else set(done)
-    texts = list(merged({a: r for a, r in done.items() if r and a in only}))
-    users = [{n for n, z in enumerate(zones) if z & set(entries)} for entries, _ in texts]
-    common = [not zones or len(u) > 2 for u in users]
+    stays = {a for a in only if done.get(a) and (not zones or sum(a in z for z in zones) > 2)}
+    # Merged apart for each file: the bosses share code, and as one routine for all zones it would have to stay in memory.
+    texts = lambda which: list(merged({a: copy.deepcopy(done[a]) for a in which if done.get(a)}))
     slow = read(os.environ['SLOW']) if 'SLOW' in os.environ else set()
-    texts = [(e, re.sub(r'(?m)^static void ', 'SLOW static void ', t) if set(e) <= slow else t) for e, t in texts]
-    resident = hand | {a for (entries, _), c in zip(texts, common) if c for a in entries}
-    write(sys.argv[2], done, hand, resident, [t for (_, t), c in zip(texts, common) if c], zones)
-    for n in range(len(zones)):
-        mine = [t for t, u in zip(texts, users) if n in u and len(u) <= 2]
-        write(re.sub(r'\.c$', f'-{n}.c', sys.argv[2]), done, resident, {a for entries, _ in mine for a in entries}, [t for _, t in mine], None)
+    resident = hand | stays
+    write(sys.argv[2], done, hand, resident, [re.sub(r'(?m)^static void ', 'SLOW static void ', t) if set(e) <= slow else t for e, t in texts(stays)], zones)
+    for n, zone in enumerate(zones):
+        write(re.sub(r'\.c$', f'-{n}.c', sys.argv[2]), done, resident, {a for a in zone - stays if done.get(a)}, [t for _, t in texts(zone - stays)], None)
     done = {a: r for a, r in done.items() if r}
     bad = [t for r in done.values() for t in r.code.values() if t.startswith('missing')]
     print(f'{len(done)} routines, {sum(len(r.code) for r in done.values())} instructions, {len(bad)} not translated')
