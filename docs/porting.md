@@ -29,7 +29,7 @@ Times are from Mednafen NTSC. The two player figures do not cover the same code,
 - The interrupt skips its work when the SH-2 is still busy with the last frame. The check takes that one bit from the recording. Everything else is computed.
 - Passes after a boss scene ends and the game changes to another mode are left out.
 
-**Time of the machine route, two players, no hand-written part.** Objects and display list 2.7 to 3.1 ms, players, camera and background 3.3 to 3.9 ms. Together about 6 to 7 ms of a 16.7 ms frame on one SH-2, before any drawing. The player half was timed once with a temporary build whose memory was not compared.
+**Time of the machine route, two players, no hand-written part.** Objects and display list 2.7 to 3.1 ms, players, camera and background 3.3 to 3.9 ms. Together about 6 to 7 ms of a 16.7 ms frame on one SH-2, before any drawing. The player half was timed once with a temporary build whose memory was not compared. **Later and better figures, with video transfers: 9.4 ms mean and 12.2 ms worst in Mednafen, see docs/engine.md.**
 
 **Memory.** The first 1,717 routines found were 1,244 KB with `-O2`, more than one bank of work RAM. One recording uses 157 to 332 KB of them. All recorded acts and bosses of one zone together use 203 to 373 KB, Amazing Arena the most. So code is loaded per zone, like art. Routines that no recording reached are not in these figures.
 

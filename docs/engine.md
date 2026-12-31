@@ -29,7 +29,7 @@ The original's chips are not imitated at run time. The routines in the middle co
 Each ends with a check against the original, a frame time and a commit.
 
 - [x] E1. Video transfers, on the host first: `saturn/engine/video.c`. Tile memory, maps, colours, scroll values and sprite table equal the original's after every pass in all 37 recordings, running alone. Three routines that copy whole blocks are written by hand. The others write one value after another through `video_port()`.
-- [ ] E2. One Saturn program that runs whole passes of the opening stage from a saved state, without a picture: memory equal to the host after each pass, and its time.
+- [x] E2. `saturn/engine` runs whole passes from a saved state with recorded pads, without a picture. `python3 tools/engine.py m-duo 260`: 1,839 passes in a row with two players, work RAM and tile memory equal to the host's (compared every 16 passes) in Chevoz NTSC and Mednafen NTSC and PAL.
 - [ ] E3. Picture: planes, colours, Genesis sprites and the display list, with character art loaded picture by picture (docs/budget.md). Equal stills, as for the present stage.
 - [ ] E4. Pads and sound. From here it can be played, with partner, tether and objects.
 - [ ] E5. Speed: replace the slowest translated parts by hand-written ones until every frame fits. Movement is ready.
@@ -40,6 +40,13 @@ This covers T1 to T6 and O1 to O8 of TASKS.md in one go. Those rows stay as chec
 
 ## Risks
 
-- **Time.** Translated code needs about 6 to 7 ms of a 16.7 ms frame with two players. Drawing comes on top. The second SH-2 is still free.
+- **Time.** Measured in E2, with video transfers, before any drawing, sound or loading:
+
+  | One pass of `duo` | Mean | Worst |
+  |---|---:|---:|
+  | Mednafen NTSC | 9.4 ms | 12.2 ms |
+  | Chevoz NTSC | 11.4 ms | 14.1 ms |
+
+  A frame has 16.7 ms. The earlier estimate of 6 to 7 ms left out the video transfers. This is too much to add drawing and sound on the same processor, so E5 is needed, not optional. The second SH-2 is still free.
 - **Unseen code.** A routine that no recording reached is missing at run time. The program counts and reports such calls. More recordings and play find the rest.
 - **Building.** The generated C comes from the game, so it cannot be in the repository. How a player builds it is open (D2).

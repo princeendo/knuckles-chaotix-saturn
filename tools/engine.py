@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Builds saturn/engine, the translated game code on the SH-2, and compares many passes in a row with the host.
+
+Usage: engine.py recording first-pass [--chevoz]    e.g. engine.py m-duo 260
+Needs JANUS_ROOT, build/m68c_check, build/m68c.seeds, build/hit (docs/porting.md) and a recording made with DUMP, MID and VIDEO.
+Everything it writes is private."""
+import os
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+from disc import build, chevoz, mednafen
+from scene import swap
+
+OUT, RECORD, VIDEO = Path('build/engine'), 65540, 65536 + 256
+FIELDS = 'magic pal done count wrong_ram wrong_cells lost lost_count worst_us worst_at players_us objects_us'.split()
+FORMAT = f'>{len(FIELDS)}I'
+
+
+def record(path, size, n):
+    with path.open('rb') as f:
+        f.seek(size * n)
+        return f.read(size)
+
+
+def main():
+    name, first = sys.argv[1], int(sys.argv[2])
+    here = Path('build') / name
+    OUT.mkdir(parents=True, exist_ok=True)
+    rom = Path('local/ju.32x').read_bytes()
+    print(subprocess.run(['build/m68c_check', 'local/ju.32x', here/'mid.bin', here/'ram.bin'], check=True, capture_output=True, text=True,
+                         env=dict(os.environ, FREE=str(first), VIDEO=str(here/'video.bin'), LOG=str(OUT/'passes.bin'))).stdout.strip())
+    (OUT/'ram.bin').write_bytes(swap(record(here/'ram.bin', RECORD, first)[4:]))
+    (OUT/'cells.bin').write_bytes(swap(record(here/'video.bin', VIDEO, first)[:65536]))
+    hits = [l.split() for l in Path(f'build/hit/{name.removeprefix("m-")}.txt').read_text().splitlines()]
+    (OUT/'only').write_text(''.join(f'{a}\n' for k, a in hits if k == 'F'))
+    subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', OUT/'code.c',
+                    *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, ONLY=str(OUT/'only')), check=True, stdout=subprocess.DEVNULL)
+    pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
+    (OUT/'pages.bin').write_bytes(b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in pages))
+    table = '\n'.join(f'.long pages + {pages.index(p) * 4096}' if p in pages else '.long 0' for p in range(0x180))
+    parts = {'start_ram': 'ram', 'start_cells': 'cells', 'passes': 'passes'}
+    text = '.section .rodata\n' + ''.join(f'.align 4\n.global {n}, _{n}\n{n}:\n_{n}: .incbin "{(OUT/f).resolve()}.bin"\n' for n, f in parts.items())
+    count = (OUT/'passes.bin').stat().st_size // 12
+    text += f'.align 4\n.global pass_count, _pass_count, game_page, _game_page\npass_count:\n_pass_count: .long {count}\n'
+    text += f'.align 4\npages: .incbin "{(OUT/"pages.bin").resolve()}"\n.align 4\ngame_page:\n_game_page:\n{table}\n'
+    (OUT/'data.S').write_text(text)
+    bad = 0
+    for region in ('ntsc',) if '--chevoz' in sys.argv else ('ntsc', 'pal'):
+        d = build('engine', region, CODE=OUT/'code.c', DATA=OUT/'data.S')
+        runs = [('Chevoz', lambda: chevoz(d, 'engine', 600 + count * 4))] if region == 'ntsc' else []
+        if '--chevoz' not in sys.argv: runs.append(('Mednafen', lambda: mednafen(d, 'engine', region, FORMAT, 30 + count // 15)))
+        for emulator, run in runs:
+            r = dict(zip(FIELDS, struct.unpack_from(FORMAT, run())))
+            good = r['magic'] == 0x4B434547 and r['done'] and r['count'] == count and r['wrong_ram'] == r['wrong_cells'] == 0xFFFFFFFF and not r['lost_count']
+            bad += not good
+            n = max(r['count'], 1)
+            print(f'{emulator} {region}: {"equal to the host" if good else "FAILED " + str(r)}, {r["count"]} passes, mean {(r["players_us"] + r["objects_us"]) / n:.0f} us '
+                  f'(players {r["players_us"] / n:.0f}, objects {r["objects_us"] / n:.0f}), worst {r["worst_us"]} us in pass {r["worst_at"]}', flush=True)
+    return bad
+
+
+if __name__ == '__main__':
+    sys.exit(main())

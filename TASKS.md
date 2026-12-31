@@ -4,7 +4,7 @@ Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 
 **Size:** the objects of all stages take at least 9,200 instructions of 68000 code, the bosses 2,500.
 
-**Now:** one solo stage without enemies plays on a real Saturn. **Next:** docs/engine.md, steps E1 (done) to E7, which bring the translated code into the playable stage and cover T1 to T6 and O1 to O8. The rest of P4 goes along with it.
+**Now:** one solo stage without enemies plays on a real Saturn. **Next:** docs/engine.md, steps E1 and E2 (done) to E7, which bring the translated code into the playable stage and cover T1 to T6 and O1 to O8. The rest of P4 goes along with it.
 
 How to read this list:
 
