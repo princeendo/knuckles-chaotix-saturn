@@ -134,3 +134,9 @@ How to read this list:
 10. [x] Build sampled playback for all songs, with looped samples so that they fit sound RAM beside the effects. All 41 pass in Chevoz and Mednafen, and the owner approved the sound. See docs/audio.md.
 11. [x] Play the recorded sound effects on the SCSP, in the sound RAM that task 10 leaves. Passes in Chevoz, and in Mednafen NTSC and PAL. See docs/audio.md.
 12. [x] One playable solo stage without enemies, chosen by the owner on 2026-12-28. Built, with rings, score display, song and effects, and exact in five recordings in both emulators, see docs/stage.md. The owner played it on their Saturn on 2026-12-30: "Everything seems to be fine."
+
+## Deferred enhancements
+
+The [Original / Saturn / Extras design](docs/enhancements.md) is outside the ordered port tasks. Skip this section when choosing the next port task. No release or hardware check depends on it.
+
+- [ ] X1. Sonic Crackers animation audit. When the owner resumes enhancements and supplies prototype material, compare Sonic and Tails with the character states documented in C1. Follow the [audit checklist](docs/enhancements.md#x1-animation-audit). Finish with a coverage table and separate estimates for missing art and engine work. No runtime changes.
