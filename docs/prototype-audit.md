@@ -107,3 +107,22 @@ Both body sequences held each drawing for 16 samples. Sonic cycled through six p
 In local/x1/opt1e use `sh repeat.sh gs155` and `sh repeat.sh gt165` for fresh scratch replays with byte comparisons. Run `python3 validate.py` against the saved traces. The same input schedules with sparse versus dense screen capture produced identical data. The private folder also holds controls, field probes, GIFs and checksums. Do not use the preliminary forced-position trials as playback evidence.
 
 Both routes use muted MAME 0.289 megadrij. Callback 460 selects two players, Start at 500 and 670, pause at 800. Hold Up on both pads at 821–1236 and Right from 821 for 155 callbacks for Sonic or 165 for Tails. Resume at 1300. Hold C on the chosen pad at 1420–1439. No further inputs. Clips sample every second frame from 1400 through 1898 at 30 fps.
+
+## Optional character texture budget
+
+Model each layer as one 8-bit indexed VDP1 texture. Take the bounding rectangle of all mapped pieces including transparent borders, round width up to eight pixels and retain the original origin separately. This is a storage model, not a measured Saturn allocation.
+
+| Layer | Indexed poses | All poses, bytes | Largest, bytes |
+|---|---:|---:|---:|
+| Sonic | 91 | 123,480 | 1,920 |
+| Tails | 84 | 95,040 | 1,920 |
+| Sonic hand and ring | 86 | 29,632 | 768 |
+| Tails hand and ring | 68 | 19,968 | 576 |
+| Separate tails | 39 | 15,680 | 768 |
+| Total | 368 | 283,800 | 5,952 combined |
+
+Every individual pose fits the current 3,328-byte small slot in [picture.c](../saturn/engine/picture.c). Five simultaneous layers could occupy 16,640 bytes of reserved slots. Two disjoint command lists would occupy ten of 24 slots, or 33,280 reserved bytes. Those slots already exist. Do not count them twice or assume they are free during play.
+
+In the Sonic hit, Tails hit and control traces from OPT-1e, callbacks 1400–1960, peak visible texture payloads were 3,584, 3,072 and 3,008 bytes. Across adjacent samples at most eight distinct layer and transfer pairs were active, totaling at most 6,016 bytes. A reused transfer uses the largest associated layout for this estimate. The samples do not cover every combination.
+
+Prefer loading selected character data at stage entry and testing slot reuse. Before choosing storage, measure replacement versus additional work RAM, include palette, metadata, tether segments, giant forms, stage objects and transition overlap. Check for slot refusals and late frames. No evidence yet that a complete optional pack fits alongside the existing game.

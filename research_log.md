@@ -378,3 +378,5 @@ Failed on the way: the console emulator reported a stack overflow. Two unpackers
 Code size: `dispatch` was 89 KB of 523 and long routines with two entries were emitted twice. A sorted table and shared bodies (`merged` in `tools/m68c.py`) leave 397 KB. Free high memory rose from 28 to 121 KB. All 29 starts and the end (16,649 passes) and the 37 recordings are still exact, and Chevoz gives the same CRC at the same speed. The Mednafen runs above were made before this change.
 
 Limits: other zones become zone 0 and other modes the World Entrance (`game_zone0`). Short songs within a stage are left out. The first, dark part of a title card shows no 32X pictures. Not tried on a console.
+
+**OPT-1f:** Ran `python3 budget.py` in local/x1 against the matching OPT-1a input and the three OPT-1e control and hit traces. All 368 layer entries fit individually in small slots. [Results and assumptions](docs/prototype-audit.md#optional-character-texture-budget). No integrated memory claim. Ran `make test` before and after.
