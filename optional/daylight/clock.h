@@ -1,5 +1,9 @@
 void daylight_set(unsigned phase);
 
+#ifdef LIGHT_COMPARE
+void lighting_select(unsigned layers);
+#endif
+
 static void daylight_tick(int active)
 {
     static unsigned elapsed, previous, held, manual;
@@ -12,6 +16,13 @@ static void daylight_tick(int active)
     }
     smpc_peripheral_digital_t d = {0};
     smpc_peripheral_digital_port(1, &d);
+#ifdef LIGHT_COMPARE
+    if (d.connected) {
+        if (d.pressed.button.x) lighting_select(1);
+        else if (d.pressed.button.y) lighting_select(2);
+        else if (d.pressed.button.z) lighting_select(3);
+    }
+#endif
     unsigned keys = d.connected ? d.pressed.button.l + 2*d.pressed.button.r : 0;
     unsigned edge = keys & ~held;
     held = keys;

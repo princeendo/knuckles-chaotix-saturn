@@ -54,3 +54,26 @@ at 2600 and 2800. Run
 `python3 optional/daylight/check_actors.py build/play/media/PLAY.PAK DUMP/vdp1-vram.bin`.
 The checker compares the active command list with private textures from
 the matching pack. It requires the enemy and score display together.
+
+## All three versions on one disc
+
+Build with `uv run --no-project --with numpy python optional/daylight/build.py --compare --check`.
+Extract `build/botanic-compare.zip` into its own folder and load `play.cue`.
+KC LIGHTING starts with all three layers enabled and the clock running.
+
+| Pad one | Lighting |
+| --- | --- |
+| X | Background only (Daylight) |
+| Y | Background and foreground (Twilight) |
+| Z | Both, plus subtle player and enemy tint (Afterglow) |
+
+These buttons select the version directly. The choice persists across
+loads. Switching leaves the current clock or fixed preset alone.
+Tap R three times from automatic mode to hold Night, then compare X,
+Y and Z. L restarts the automatic loop with the selected layers.
+At Original all three versions intentionally look alike.
+
+With all three private standalone builds available, run
+`python3 optional/daylight/check_compare.py` in the same environment.
+It compares field 2812 in Chevoz NTSC with two pads after switching
+during movement. Each Night capture should match its standalone disc.

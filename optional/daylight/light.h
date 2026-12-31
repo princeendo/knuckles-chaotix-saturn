@@ -4,6 +4,20 @@ static u16 daylight_base[64], dusk[30], night[30];
 static unsigned daylight_phase, pending;
 static u16 next_bank[64];
 
+#ifdef LIGHT_COMPARE
+static unsigned lighting_layers = 3;
+
+void lighting_select(unsigned layers)
+{
+    if (layers == lighting_layers) return;
+    lighting_layers = layers;
+    /* Apply the foreground switch even at a fixed time or on a hold. */
+    pending = 1;
+}
+#else
+enum { lighting_layers = 3 };
+#endif
+
 static inline u16 daylight_mix(int a, int b, int t)
 {
     int r = (a&31)*(256-t) + (b&31)*t + 128;
@@ -50,7 +64,7 @@ void daylight_flush(void)
     VDP2REG(COAR) = (-(( 8*warm + 76*cool + 128) >> 8)) & 511;
     VDP2REG(COAG) = (-((36*warm + 68*cool + 128) >> 8)) & 511;
     VDP2REG(COAB) = (-((54*warm + 32*cool + 128) >> 8)) & 511;
-    VDP2REG(CLOFEN) = daylight_phase ? 1 : 0;
+    VDP2REG(CLOFEN) = daylight_phase && lighting_layers >= 2 ? 1 : 0;
 #endif
     pending = 0;
 }

@@ -7,7 +7,7 @@ static inline unsigned sprite_bank(unsigned group)
 {
     /* Player pairs and parts, common enemies, Botanic enemies and boss.
        In particular, groups 18 (icons) and 19 (score) stay on bank 256. */
-    return daylight_phase && (group < 16 || group == 20 || group == 24 || group == 27 || group == 36)
+    return lighting_layers == 3 && daylight_phase && (group < 16 || group == 20 || group == 24 || group == 27 || group == 36)
         ? 512 : 256;
 }
 

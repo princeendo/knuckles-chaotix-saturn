@@ -10,13 +10,17 @@ import zlib
 root = Path.cwd()
 src = Path(__file__).resolve().parent
 base = root/'build/play'
-actors = '--actors' in sys.argv
+compare = '--compare' in sys.argv
+actors = compare or '--actors' in sys.argv
 foreground = actors or '--foreground' in sys.argv
 lab = root/'build'/('daylight-both' if foreground else 'daylight')
 bundle = 'botanic-both.zip' if foreground else 'botanic-live.zip'
 if actors:
     lab = root/'build/daylight-actors'
     bundle = 'botanic-actors.zip'
+if compare:
+    lab = root/'build/daylight-compare'
+    bundle = 'botanic-compare.zip'
 out = lab/'build/play'
 out.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(root/'tools'))
@@ -93,6 +97,11 @@ if actors:
         COLOURS[256 + i] = (shown[i] = mars[i]) & 0x7FFF;
         COLOURS[512 + i] = actor_colour(mars[i]);
     }""")
+if compare:
+    title = 'KC LIGHTING'
+    for file, header in ((main, 'clock.h'), (picture, 'light.h')):
+        include = f'#include "{header}"'
+        patch(file, include, '#define LIGHT_COMPARE\n' + include)
 patch('saturn/play/CMakeLists.txt', '"KC PLAY"', f'"{title}"')
 d = play.disc(items, 'any')
 with zipfile.ZipFile(root/'build'/bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
