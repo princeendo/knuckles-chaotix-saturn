@@ -55,7 +55,14 @@ static int read_disc(void *context, uint32_t sector, uint32_t count, void *to)
 }
 
 void game_list(u32 a, u32 v) { picture_list(a, v); }
-/* A song asked for within a stage comes from the disc while the game goes on. It starts when enough is there, after some 0.3 to 1.2 seconds. */
+static void ask_song(void)
+{
+    memset(&stream, 0, sizeof stream);
+    stream.part = 1;
+    stream.asked = fields;
+}
+
+/* Every song comes from the disc while the game goes on. It starts when enough is there, after some 0.3 to 1.2 seconds. */
 void game_sound(int number)
 {
     result.sounds++;
@@ -63,7 +70,7 @@ void game_sound(int number)
         result.songs = result.songs << 8 | number;
         wanted = number;
         if (stream.part) result.song_dropped++;
-        if (!loading) { memset(&stream, 0, sizeof stream); stream.part = 1; stream.asked = fields; }
+        ask_song();
     }
     else if (asked_in - asked_out < sizeof asked) asked[asked_in++ % sizeof asked] = number;
 }
@@ -234,17 +241,8 @@ static int characters(void)
 static void loaded(void)
 {
     uint32_t size;
-    int zone = game_ram[0xdff3], known = 0;
+    int zone = game_ram[0xdff3];
     map(pictures, 0);
-    if (wanted != playing) {
-        playing = -1;
-        known = !get("W_00", wanted, pictures, sizeof pictures, &size);
-        if (known) {
-            need(get("N_00", wanted, song, sizeof song, &notes));
-            music_start(&music, pictures, size, song, notes, result.pal);
-            playing = wanted;
-        }
-    } else known = 1;
     need(get("A_00", zone, rows[0], sizeof *rows, &size));
     count[0] = size / sizeof(struct art);
     need(get("L_00", zone, layout, sizeof layout, NULL));
@@ -253,7 +251,8 @@ static void loaded(void)
     characters();
     gather();
     need(get("P_00", zone, pictures, PICTURES - 2 * CAST, NULL));
-    if (known) music_mute(0);
+    music_mute(0);
+    if (stream.part || wanted != playing) ask_song();       /* the picture need not wait for it. The same song starts anew if the game asks */
     asked_out = asked_in;
     quiet = 0;
     loading = 0;

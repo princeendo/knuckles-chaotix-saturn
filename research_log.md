@@ -419,3 +419,13 @@ The samples of songs 01, 02, 03, 04, 05, 07 and 09 end below the effects in soun
 In act 4-3 the game's code takes 12.4 ms on average with the old helpers, drawing 1.7 and the planes 0.3. It was not the drawing, as first assumed.
 
 **Signed branches, 2026-12-31 (E5):** A signed branch that is only reached from the compare or subtraction before it now uses that comparison itself, in 237 of 291 places, not the N and V flags. Mean pass of `act-01` 9,268 to 9,177 us, 2 KB smaller. Checked against the original: all 37 recordings exact as before (67,354, 67,359 and 67,354 passes in the three ways of running them) and `tools/starts.py` with all acts and the end of an act.
+
+**Songs after the picture, and the full test, 2026-12-31 (E6f, E5):** A stage's own song is now read after its picture appears, like the short ones, not before. Three starts in 9,000 passes took 441 fields less than before, about 2.4 seconds each, a part of it from the faster code. A song asked for again starts anew.
+
+`tools/play.py 9000 1`: memory equal in Chevoz NTSC, Mednafen NTSC and PAL (`2288c189`), late fields 33, 5 and 4, longest pass 81.7, 41.6 and 41.8 ms, seven songs started, longest wait 56, 57 and 53 fields, live pads pass. It ended with exit 1, because the song check expected the song to begin with the first sound. It now looks up to two seconds later. On the same recording song 03 matches with 0.952, and eight other songs fail with 0.72 at most. The corrected script then passed whole with 1,200 passes. Also equal: 19,500 passes with seed 2 in Chevoz (`a1103bc9`), 12 songs started, none dropped.
+
+`tools/bank.py --chevoz` for the short songs alone: 06 0.952, 13 0.951, 1B 0.938, 1D 0.970, 20 0.946, 29 0.982. Songs 20 and 29 are 1 to 6 dB louder than the original's, cause not looked for.
+
+Mednafen NTSC, 1,500 passes with seed 5: act 4-3 no late field, longest pass 15.6 ms (171 and 23.5 in Chevoz before the faster code), 4-1 none, 1-3 six, all from planes drawn anew.
+
+The stop when a new partner is caught in the World Entrance stays for now. The game draws the partner in motion two to three passes after it chooses it, too late to read 80 to 240 KB, and there is no room to hold all candidates. It happened once in 180,000 passes with made-up buttons.

@@ -130,7 +130,8 @@ def heard(number):
     loud = np.abs(got) > .01
     start = len(got) - 1 - np.argmax(np.convolve(~loud[::-1], np.ones(RATE), 'valid') == RATE)      # after the last quiet second, which is loading
     want = np.array(load(f'build/music/{number}.wav'), float).mean(0)
-    score, bands, lag = match(got[start:][:8 * RATE], want[:8 * RATE])
+    # It starts up to two seconds after the picture, when enough of it is read. match itself allows a fifth of a second.
+    score, bands, lag = max((match(got[start + late * RATE // 4:][:8 * RATE], want[:8 * RATE]) for late in range(9)), key=lambda m: m[0])
     print(f'song {number}: match {score:.3f}, dB by band', *(f'{v:+.1f}' for v in bands), f'peak {np.abs(got[start:]).max():.2f}')
     return score > .8
 
