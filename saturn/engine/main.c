@@ -24,6 +24,7 @@ static uint32_t table[256];
 static uint32_t crc(uint32_t c, uint32_t v) { return c >> 8 ^ table[(c ^ v) & 255]; }
 #define CELLS ((volatile uint16_t *)0x25E00000)
 void game_list(u32 a, u32 v) { picture_list(a, v); }
+void game_sound(int number) { (void)number; }
 static uint32_t crc_ram(void)
 {
     uint32_t c = ~0u;
@@ -85,7 +86,7 @@ void main(void)
     result.pal = *(volatile uint16_t *)VDP2(TVSTAT) & 1;
     result.wrong_ram = result.wrong_cells = ~0u;    /* first pass that differs */
     cpu_perf_init();
-    if (hold) picture_start(&layout, arts, textures, texture_bytes, loaded_bytes);
+    if (hold) picture_start(&layout, arts, textures, texture_bytes, memcpy((void *)0x00200000, textures + texture_bytes, loaded_bytes));
     else vdp2_vram_cycp_clear();
     for (unsigned i = 0; i < 256; i++) {
         uint32_t c = i;

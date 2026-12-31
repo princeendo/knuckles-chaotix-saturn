@@ -21,6 +21,8 @@ enum { VIDEO = 65536 + 256 };
 static u16 shown[VIDEO/2], *seen;
 void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
 void game_list(u32 a, u32 v) { (void)a; (void)v; }
+static u32 asked[256];
+void game_sound(int n) { asked[n & 255]++; }
 void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
 void missing(u32 a) { game_lost = a; game_lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
 static u32 crc32(const u8 *p, u32 n) { u32 c = ~0u; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }
@@ -73,6 +75,28 @@ static int run_free(const u8 *end, size_t n, size_t first) {
     printf("%zu passes alone, all exact%s\n",i-first,seen ? ", video memory too" : "");
     return 0;
 }
+/* ROAM=seed,passes with FREE: buttons are made up and nothing is compared. Finds routines that no recording reached. */
+static int roam(const u8 *end, size_t first) {
+    unsigned seed = 0, passes = 0, left[2] = {0};
+    sscanf(getenv("ROAM"),"%u,%u",&seed,&passes);
+    load(end+first*RECORD,ram);
+    unsigned mode = get16(ram+0xdfde), i = 0, starts = 0;
+    srandom(seed);
+    for (; i < passes && !game_lost_count; i++) {
+        if (game_left) { printf("left at pass %u, mode %04x\n",i,get16(ram+0xdfde)); load(end+first*RECORD,ram); game_left = 0; starts++; }
+        for (int p=0; p<2; p++) if (!left[p]--) {               /* Start A C B Right Left Down Up: mostly to one side, often a button */
+            static const u8 ways[] = {8,8,8,8,8,4,4,4,0,2,1,9,10,6}, buttons[] = {0,0,0,16,16,32,64,48};
+            game_held[p] = (random() % 5 && seed & 1 ? 8 : ways[random() % sizeof ways]) | buttons[random() % sizeof buttons];
+            left[p] = 2 + random() % 60;
+        }
+        memset(&cpu,0,sizeof cpu);
+        alarm(20);
+        game_interrupt(); game_players(); game_objects();
+    }
+    for (int n=0; n<256; n++) if (asked[n]) printf("sound %02x\n",n);
+    printf("roamed %u passes, %u starts, mode %04x to %04x, player at %d %d\n",i,starts,mode,get16(ram+0xdfde),get16(ram+get16(ram+0xe034)+8),get16(ram+get16(ram+0xe034)+12));
+    return game_lost_count != 0;
+}
 int main(int argc, char **argv) {
     size_t n, m, k;
     if (argc < 4) return 2; setvbuf(stdout,0,_IOLBF,0);
@@ -81,6 +105,7 @@ int main(int argc, char **argv) {
     u8 *mid = file(argv[2],&m), *end = file(argv[3],&k);
     if (get16(image+2) != STACK) return 2;
     if (getenv("VIDEO")) { size_t v; seen = (u16 *)file(getenv("VIDEO"),&v); if (v/VIDEO < k/RECORD) return 2; }       /* with FREE */
+    if (getenv("FREE") && getenv("ROAM")) return roam(end,atoi(getenv("FREE")));
     if (getenv("FREE")) return run_free(end,k/RECORD,atoi(getenv("FREE")));
     unsigned passes = 0, exact = 0, other = 0, mode = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
     static unsigned bad[65536], runs[256], kinds[256][64], same;
@@ -99,7 +124,7 @@ int main(int argc, char **argv) {
         if (!i) mode = get16(start+0xdfde);
         if (get16(start+0xdfde) != mode || get16(want+0xdfde) != mode) { other++; continue; }
         game_late = before_objects && get16(start+0xe006) == get16(want+0xe006); busy_passes += game_late;
-        memcpy(ram,start,65536);
+        memcpy(ram,start,65536); game_left = 0;
         memset(&cpu,0,sizeof cpu);
         unsigned before = game_lost_count; clock_t t = clock();
         if (before_objects) { game_interrupt(); game_players(); } else game_objects();

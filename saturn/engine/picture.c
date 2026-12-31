@@ -11,13 +11,14 @@
 #define COLOURS ((volatile uint16_t *)0x25F00000)
 /* VDP1 memory: commands, the game's cells again, then 32X art. A Genesis sprite column is 8 dots wide in memory, as a texture is. */
 #define COMMANDS ((volatile uint16_t *)0x25C00000)
-enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TILE_BYTES, SLOT = 3328, SLOT_COUNT = 24, ART = SLOTS + SLOT * SLOT_COUNT, LIST = 512 };    /* two command lists, one is drawn while the other is built */
+enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TILE_BYTES, SLOT = 3328, SMALL = 24, BIG_SLOT = 20736, BIG = 5,
+       ART = SLOTS + SLOT * SMALL + BIG_SLOT * BIG, LIST = 512 };    /* two command lists, one is drawn while the other is built */
 
-/* Character pictures, unpacked. shortcut: 433 KB for the largest pair, pack them as the original does when low work RAM gets short */
-#define CHARACTERS ((u8 *)0x00200000)
-
+/* Pictures that are loaded one by one, unpacked. shortcut: 433 KB for the largest pair of characters, pack them as the original does when
+   low work RAM gets short */
+static const u8 *pictures;
 u32 picture_loads, picture_unknown, picture_no_art;
-static struct { const struct art *art; u32 used; } slot[SLOT_COUNT];
+static struct { const struct art *art; u32 used; } slot[SMALL + BIG];
 static const struct layout *layout;
 static const struct art *art;
 static u16 scroll[64], list[2][LIST], shown[256];
@@ -96,12 +97,12 @@ static void screen(int n)
     vdp2_scrn_sf_set(which, VDP2_SCRN_SF_MODE_1, VDP2_SCRN_SF_TYPE_CELL_PRIORITY, VDP2_SCRN_SF_CODE_A);
 }
 
-void picture_start(const struct layout *l, const struct art *a, const u8 *textures, u32 bytes, u32 loaded)
+void picture_start(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes, const u8 *loaded)
 {
     layout = l;
     art = a;
-    for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)textures)[i];
-    for (u32 i = 0; i < loaded; i++) CHARACTERS[i] = textures[bytes + i];
+    for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)stay)[i];
+    pictures = loaded;
     screen(0);
     screen(1);
     /* Names in B0, cells in A0, as measured in saturn/scene. */
@@ -138,17 +139,19 @@ void picture_planes(void)
 }
 
 /* The place of a picture in VDP1 memory. A slot is free again two lists after its last use: the one before is still being drawn. */
+static u32 slot_at(int i) { return SLOTS + (i < SMALL ? SLOT * i : SLOT * SMALL + BIG_SLOT * (i - SMALL)); }
 static u32 place(const struct art *a)
 {
-    if (a->group >= LOADED) return ART + a->texture;
-    int oldest = 0;
-    for (int i = 0; i < SLOT_COUNT; i++) {
-        if (slot[i].art == a) { slot[i].used = lists; return SLOTS + SLOT * i; }
+    if (!(a->kind & LOADED)) return ART + a->texture;
+    u32 bytes = (a->size >> 8) * 8 * (a->size & 255), big = bytes > SLOT;
+    int first = big ? SMALL : 0, oldest = first;
+    for (int i = first; i < (big ? SMALL + BIG : SMALL); i++) {
+        if (slot[i].art == a) { slot[i].used = lists; return slot_at(i); }
         if (slot[i].used < slot[oldest].used) oldest = i;
     }
-    u32 bytes = (a->size >> 8) * 8 * (a->size & 255), at = SLOTS + SLOT * oldest;
-    if (bytes > SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; return 0; }
-    const uint32_t *from = (const uint32_t *)(CHARACTERS + a->texture);
+    u32 at = slot_at(oldest);
+    if (bytes > BIG_SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; return 0; }
+    const uint32_t *from = (const uint32_t *)(pictures + a->texture);
     volatile uint32_t *to = (volatile uint32_t *)(COMMANDS + (at >> 1));
     for (u32 n = bytes >> 2; n; n--) *to++ = *from++;       /* textures are 8 dots wide at least */
     slot[oldest].art = a;
@@ -192,7 +195,7 @@ static const struct art *find(u32 key)
     int low = 0, high = layout->count;
     while (low < high) {
         int i = (low + high) >> 1;
-        u32 k = art[i].group << 16 | art[i].number << 8 | art[i].half;
+        u32 k = art[i].group << 8 | art[i].number;
         if (k == key) return art + i;
         if (k < key) low = i + 1; else high = i;
     }
@@ -202,8 +205,9 @@ static const struct art *find(u32 key)
 
 static void sprite(int front, u32 group, u32 number, u32 flags, int left, int top, int sx, int sy)
 {
-    const struct art *a = find(group << 16 | number << 8 | (flags >> 2 & 1));
-    if (!a || a->front != front) return;
+    const struct art *a = find(group << 8 | number);
+    int half = flags >> 2 & 1;
+    if (!a || !(a->kind & (half ? FRONT_HALF : FRONT)) == front) return;
     int high = a->size & 255, wide = (a->size >> 8) * 8;
     int x = flags & 1 ? -a->x - a->width : a->x, y = flags & 2 ? -a->y - high : a->y;
     int dw = a->width, dh = high, full = wide;
@@ -218,7 +222,8 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
     if (flags & 1) x -= full - dw;                      /* the padding is on the right */
     u32 at = place(a);
     if (!at) return;
-    put((dw != a->width || dh != high) | (flags & 3) << 4, 0xA0, (front ? 3 : 0) << 14 | 0x100, at, a->size, x, y, x + full - 1, y + dh - 1);
+    put((dw != a->width || dh != high) | (flags & 3) << 4, half ? 0x98 : 0xA0, (front ? 3 : 0) << 14 | 0x100 | half << 7,     /* half: 7 bits of the dot and one of the command */
+         at, a->size, x, y, x + full - 1, y + dh - 1);
 }
 
 /* A line of the score display, as at SDRAM 0x60004FA: items of x, y and either a picture of group 19 or a number. */

@@ -1,7 +1,9 @@
+#include <setjmp.h>
 #include "game.h"
 struct cpu cpu; M68C_MEMORY
 u8 game_ram[65536] __attribute__((aligned(16))), game_held[2], game_colours[512] __attribute__((aligned(4)));
-int game_late;
+int game_late, game_left;
+static jmp_buf stage;
 u32 game_lost, game_lost_count;
 static u8 pad_select[2];
 
@@ -20,6 +22,7 @@ void io_write(u32 a, u32 v, int size)
 {
     if (a - 0xc00000 < 8) video_port(a,v,size);
     else if (a - 0xa15200 < 512) { if (size == 1) game_colours[a & 511] = v; else put16(game_colours + (a & 511),v); }
+    else if (a - 0xa01c0a < 3 && v && size == 1) { if (v >= 0x2a || a == 0xa01c0c) game_sound(v); }     /* a song is written three times */
     else if (a == 0xa15112 || a == 0xa15110) game_list(a,v);
     else if (size == 1 && (a == 0xa10003 || a == 0xa10005)) pad_select[a == 0xa10005] = v >> 6 & 1;
 }
@@ -37,10 +40,14 @@ static void call(int n, u32 routine)
     GAME_CLOCK(n, dispatch(routine));
 }
 
+/* The main loop of the game's modes. The stage jumps here with a new stack when it ends or starts again. */
+void F_883262(void) { game_left = 1; longjmp(stage,1); }
+
 /* The interrupt at 884D58 */
 void game_interrupt(void)
 {
     u8 *r = game_ram;
+    if (game_left || setjmp(stage)) return;
     r[0xffd1] |= 0x80;
     call(0,0x8f6efa);                                   /* sound requests */
     call(1,0x8831ae);                                   /* 32X colours */
@@ -60,6 +67,7 @@ void game_interrupt(void)
 void game_players(void)
 {
     u8 *r = game_ram;
+    if (game_left || setjmp(stage)) return;
     call(7,0x890438);
     /* shortcut: Start does nothing, because the pause waits for interrupts. Needs a pause of our own (E4). */
     if (!((r[0xc13d] | r[0xc14d]) & 0x80)) call(8,0x884dac);
@@ -71,6 +79,7 @@ void game_players(void)
 
 void game_objects(void)
 {
+    if (game_left || setjmp(stage)) return;
     call(13,0x891d2a);
     call(14,0x8aab82);
     call(15,0x880e18);

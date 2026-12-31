@@ -36,27 +36,36 @@ def lists(path):
     return [struct.pack(f'>{len(d)}H', *d) for pc, d in sent if pc == '88322c']
 
 
-def picture(here, rom):
-    """Layout of video memory, art rows and textures for all sprites of the recording.
-    shortcut: one saved state gives the stage art, a game on disc needs all pictures of the stage and both characters."""
-    c = chunks((here/'scene.state').read_bytes())
-    m, g, used, textures, rows = Mars(c, rom), Genesis(c), set(), (Textures(), Textures()), b''
-    for data in lists(here/'events.csv'):
-        used |= {(group, n, flags >> 2 & 1) for group, n, flags, *_ in m.sprites(None, data)[0]}
-    used |= {(19, n, 0) for n in (1, 2, 3, *range(15, 27), 37, *range(47, 59), 62)}        # the score display
-    front = lambda p: m.palette[p] >> 15 ^ m.mode >> 7 & 1
-    for group, n, half in sorted(used):
-        try: x, y, w, h, pixels = m.bitmap(group, n, half << 2)
-        except (AssertionError, struct.error): continue                 # art of another stage at that time
-        ranks = {front(p) for p in set(pixels) - {0}} or {1}
-        if len(ranks) > 1: print(f'picture {group} {n} has both priorities')
-        wide = w + 7 & ~7
-        at = textures[group < 16].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(h)))
-        rows += struct.pack('>4B2h2HI', group, n, half, ranks.pop(), x, y, w, wide // 8 << 8 | h, at)
+DISPLAY = {(19, n) for n in (1, 2, 3, *range(15, 27), 37, *range(47, 59), 62)}      # the score, time and rings
+
+
+def art(m, wanted):
+    """Rows and textures (those that stay in VDP1 memory, those that are loaded) for pictures given as (group, number)."""
+    textures, rows, front = (Textures(), Textures()), b'', lambda p: m.palette[p] >> 15 ^ m.mode >> 7 & 1
+    for group, n in sorted(wanted):
+        try: x, y, w, h, pixels = m.bitmap(group, n, 0)
+        except (AssertionError, struct.error, IndexError): continue             # a hole, or art of another stage at that time
+        used = set(pixels) - {0}
+        ranks = [{front(p + half) for p in used if p + half < 256} or {1} for half in (0, 128)]
+        if len(ranks[0]) > 1: print(f'picture {group} {n} has both priorities')
+        wide, loaded = w + 7 & ~7, group < 16 or m.long(0x6003614 + 4 * group) >> 24 == 2
+        at = textures[loaded].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(h)))
+        rows += struct.pack('>4B2h2HI', group, n, max(ranks[0]) | max(ranks[1]) << 1 | loaded << 2, 0, x, y, w, wide // 8 << 8 | h, at)
+    return rows, [bytes(t.data) for t in textures]
+
+
+def layout(m, g, rows):
     r = g.r
-    layout = struct.pack('>6H', (r[2] & 0x38) << 10, (r[4] & 7) << 13, (r[13] & 0x3F) << 10,
-                         {0: 0, 2: 0xF8, 3: 0xFF}[r[11] & 3], len(rows) // 16, m.mode >> 7 & 1)
-    return layout, rows, [bytes(t.data) for t in textures], struct.pack('>256H', *m.palette)
+    return struct.pack('>6H', (r[2] & 0x38) << 10, (r[4] & 7) << 13, (r[13] & 0x3F) << 10, {0: 0, 2: 0xF8, 3: 0xFF}[r[11] & 3], len(rows) // 16, m.mode >> 7 & 1)
+
+
+def picture(here, rom):
+    """Layout of video memory, art rows, textures and colours for all sprites of the recording."""
+    c = chunks((here/'scene.state').read_bytes())
+    m, wanted = Mars(c, rom), set(DISPLAY)
+    for data in set(lists(here/'events.csv')): wanted |= {(group, n) for group, n, *_ in m.sprites(None, data)[0]}
+    rows, textures = art(m, wanted)
+    return layout(m, Genesis(c), rows), rows, textures, struct.pack('>256H', *m.palette)
 
 
 def main():
@@ -68,12 +77,12 @@ def main():
                          env=dict(os.environ, FREE=str(first), VIDEO=str(here/'video.bin'), LOG=str(OUT/'passes.bin'))).stdout.strip())
     (OUT/'ram.bin').write_bytes(swap(record(here/'ram.bin', RECORD, first)[4:]))
     video = swap(record(here/'video.bin', VIDEO, first))
-    layout, rows, textures, mars = picture(here, rom)
+    where, rows, textures, mars = picture(here, rom)
     hold = 0
     if '--still' in sys.argv:
         frame = int(sys.argv[sys.argv.index('--still') + 1])
         hold = next(i for i in range(first, first + 5000) if struct.unpack_from('<I', record(here/'ram.bin', RECORD, i))[0] == frame) - first
-    for f, data in (('cells', video[:65536]), ('colours', video[65536:65664]), ('scroll', video[65664:]), ('mars', mars), ('layout', layout),
+    for f, data in (('cells', video[:65536]), ('colours', video[65536:65664]), ('scroll', video[65664:]), ('mars', mars), ('layout', where),
                     ('arts', rows), ('textures', b''.join(textures) if hold else b'\0\0')): (OUT/f'{f}.bin').write_bytes(data)
     print(f'{len(rows) // 16} pictures, {len(textures[0])} bytes stay, {len(textures[1])} are loaded')
     hits = [l.split() for l in Path(f'build/hit/{name.removeprefix("m-")}.txt').read_text().splitlines()]
