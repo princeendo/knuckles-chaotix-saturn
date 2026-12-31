@@ -13,6 +13,11 @@ void missing(u32 a);                    /* a routine that was not translated */
 void game_wait(void);                                   /* where the game waits for the next frame */
 void game_poll(void);                                   /* where it works on until the next frame */
 void dispatch(u32 a);
+#ifndef SLOW
+#define SLOW __attribute__((section(".lwram.text.loading")))
+#endif
+struct block { u32 count; struct { u32 at; void (*run)(void); } routine[]; };        /* sorted */
+extern const struct block *game_block;  /* routines of the zone that is loaded, saturn/play */
 
 #ifdef M68C_PAGES                       /* only the 4 KiB pages in use are in memory */
 extern const u8 *game_page[0x180];

@@ -3,6 +3,8 @@ the game: build/ only, never commit it.
 
 Usage: uv run --no-project --with capstone --python 3.12 python tools/m68c.py local/ju.32x out.c 891D2A [more routine addresses]
 ONLY=file keeps the routines listed there, one address a line, and leaves the rest as stubs.
+ZONES="file ..." has such a list for each zone: what three or more need stays in out.c, the rest goes to out-0.c and so on (saturn/play).
+SLOW=file lists routines that only run while a stage loads, for low work RAM.
 HAND="address ..." leaves out routines that are written by hand elsewhere.
 Each routine becomes one C function. Calls push their return address, so code that drops it to skip its caller still works.
 """
@@ -244,7 +246,8 @@ class Routine:
 
 
 def merged(routines):
-    """The game jumps into the middle of long routines: those that share SHARED instructions become one with several entries."""
+    """The game jumps into the middle of long routines: those that share SHARED instructions become one with several entries.
+    Gives the entries and the text of each."""
     group, owner = {a: a for a in routines}, {}
     def top(a):
         while group[a] != a: a = group[a]
@@ -261,7 +264,7 @@ def merged(routines):
         for b in entries[1:]:
             routines[a].code.update(routines[b].code)
             routines[a].pushed |= routines[b].pushed
-        yield routines[a].text(*(entries if entries[1:] else ()))
+        yield entries, routines[a].text(*(entries if entries[1:] else ()))
 
 
 SHARED = 20
@@ -272,6 +275,35 @@ LOOPS = {0x8f4992: [0x8f49b8, 0x8f49c2, 0x8f49ce, 0x8f49d8], 0x8f4d2a: list(rang
 WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', 'b078e00467fa')]
                                             # tst.b FFD1, bpl or beq to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
                                             # With another target, bpl is work that goes on until the frame comes
+
+
+def write(path, done, elsewhere, here, texts, zones):
+    """One C file. With zones it is the part that stays in memory: what it lacks is looked up in the block of a zone, game_block.
+    Without (None) it is such a block, whose table of routines comes first."""
+    away = 'missing' if zones == [] else 'dispatch'
+    with open(path, 'w') as f:
+        print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
+        for a in sorted(done): print(f'{"" if a in elsewhere or zones and a in here else "static "}void F_{a:x}(void);', file=f)
+        for a in sorted(set(done) - elsewhere - here): print(f'static void F_{a:x}(void) {{ {away}({a:#x}u); }}', file=f)
+        for text in texts: print(re.sub(r'(?m)^(SLOW )?static void F_', r'\1void F_', text) if zones else text, file=f)
+        table = '\n'.join(f'    {{{a:#x}, F_{a:x}}},' for a in sorted(here & set(done)))
+        if zones is None:
+            print(f'__attribute__((section(".head"), used)) const struct block block = {{{len(here)}, {{\n{table}\n}}}};', file=f)
+            return
+        print(f'static const struct block table = {{{len(here & set(done))}, {{\n{table}\n}}}};', file=f)
+        print('''static int search(const struct block *b, u32 a)
+{
+    u32 low = 0, high = b->count;
+    while (low < high) {
+        u32 i = (low + high) >> 1, at = b->routine[i].at;
+        if (at == a) { b->routine[i].run(); return 1; }
+        if (at < a) low = i + 1; else high = i;
+    }
+    return 0;
+}
+void dispatch(u32 a) {
+    a &= 0xffffff;
+    if (!search(&table, a)''' + (' && !(game_block && search(game_block, a))' if zones else '') + ') missing(a);\n}', file=f)
 
 
 def main():
@@ -285,24 +317,19 @@ def main():
         if a in done: continue
         done[a] = None if a in hand else Routine(a)
         if done[a]: todo += done[a].calls - set(done)
-    with open(sys.argv[2], 'w') as f:
-        print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
-        for a in sorted(done): print(f'{"" if a in hand else "static "}void F_{a:x}(void);', file=f)
-        only = {int(l, 16) for l in open(os.environ['ONLY'])} if 'ONLY' in os.environ else set(done)
-        for a in sorted(set(done) - hand - only): print(f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)
-        for text in merged({a: r for a, r in done.items() if r and a in only}): print(text, file=f)
-        table = sorted(a for a in done if a in hand or a in only)
-        print('static const struct { u32 at; void (*run)(void); } table[] = {\n' + '\n'.join(f'    {{{a:#x}, F_{a:x}}},' for a in table) + '\n};', file=f)
-        print('''void dispatch(u32 a) {
-    u32 low = 0, high = sizeof table / sizeof *table;
-    a &= 0xffffff;
-    while (low < high) {
-        u32 i = (low + high) >> 1, at = table[i].at;
-        if (at == a) { table[i].run(); return; }
-        if (at < a) low = i + 1; else high = i;
-    }
-    missing(a);
-}''', file=f)
+    read = lambda path: {int(l, 16) for l in open(path)}
+    zones = [read(p) for p in os.environ.get('ZONES', '').split()]
+    only = set().union(*zones) if zones else read(os.environ['ONLY']) if 'ONLY' in os.environ else set(done)
+    texts = list(merged({a: r for a, r in done.items() if r and a in only}))
+    users = [{n for n, z in enumerate(zones) if z & set(entries)} for entries, _ in texts]
+    common = [not zones or len(u) > 2 for u in users]
+    slow = read(os.environ['SLOW']) if 'SLOW' in os.environ else set()
+    texts = [(e, re.sub(r'(?m)^static void ', 'SLOW static void ', t) if set(e) <= slow else t) for e, t in texts]
+    resident = hand | {a for (entries, _), c in zip(texts, common) if c for a in entries}
+    write(sys.argv[2], done, hand, resident, [t for (_, t), c in zip(texts, common) if c], zones)
+    for n in range(len(zones)):
+        mine = [t for t, u in zip(texts, users) if n in u and len(u) <= 2]
+        write(re.sub(r'\.c$', f'-{n}.c', sys.argv[2]), done, resident, {a for entries, _ in mine for a in entries}, [t for _, t in mine], None)
     done = {a: r for a, r in done.items() if r}
     bad = [t for r in done.values() for t in r.code.values() if t.startswith('missing')]
     print(f'{len(done)} routines, {sum(len(r.code) for r in done.values())} instructions, {len(bad)} not translated')

@@ -38,9 +38,10 @@ Each ends with a check against the original, a frame time and a commit.
   - [x] E6b. End of a stage on the host: the end of zone 0 act 1, its results and the World Entrance after it are equal to the original (`tools/starts.py end`). Ends of the other acts and the way out of the World Entrance come with P4.
   - [x] E6c. The whole loop on the host: act, results, World Entrance, the zone it picks, and on. Also partner choice, training choice, title, logo and demos run (`BOOT=18,0,1 ROAM=seed,frames build/m68c_check local/ju.32x /dev/null /dev/null`). Only the parts named in E6a and E6b are compared with the original.
   - [x] E6d. Zone 0 and the World Entrance on the Saturn through this loop, loading from the disc, with title cards, results and one song per stage. 9,000 frames over the end of an act, the World Entrance and the next act are equal to the host in Chevoz and Mednafen, NTSC and PAL.
-  - [ ] E6e. The other zones: code and data swapped per zone.
+  - [x] E6e. The other zones: code and data swapped per zone. All stages of zones 0 to 5 load and play on the Saturn with every pair of characters tried, and lead to each other through the World Entrance.
+  - [ ] E6f. What a start still lacks: short songs within a stage, the longer wait while the disc is read, a new partner in the World Entrance without a stop, 32X pictures in the first part of a title card.
 
-Sizes for E6d and E6e, compiled with -O2: code reached in a zone is 276 to 388 KB, of which 62 to 72 KB only runs while a stage loads. 279 KB is shared by four or more zones. Game data read while playing is 128 to 200 KB, and 116 to 184 KB more only while loading. Zone 0 with the World Entrance fits beside the present buffers. The others need their own code blocks.
+How it is split (`tools/play.py`, `saturn/play/main.c`): routines that three or more zones reach stay in the program (396 KB, 47 routines of it that only run while a stage loads in low work RAM). The rest is one block per zone, 18 to 113 KB, linked for a fixed place. `dispatch` looks in the program first, then in the block. A zone's data pages (up to 264 KB) come with its block, and both hold what the World Entrance needs too, so only a change of zone loads them. Pages that only loading reads go where the pictures are afterwards. Characters have two places of 240 KB there and get their colours when they are loaded, 18 for each player.
 - [ ] E7. Console test. **Owner**
 
 This covers T1 to T6 and O1 to O8 of TASKS.md in one go. Those rows stay as checks: each is ticked once its part has been seen to work.

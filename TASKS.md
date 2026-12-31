@@ -4,7 +4,7 @@ Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 
 **Size:** the objects of all stages take at least 9,200 instructions of 68000 code, the bosses 2,500.
 
-**Now:** one solo stage without enemies plays on a real Saturn. **Next:** docs/engine.md, steps E1, E2 and E4 (done) to E7, which bring the translated code into the playable stage and cover T1 to T6 and O1 to O8. The rest of P4 goes along with it.
+**Now:** all stages of zones 0 to 5 play in the emulators through the game's own translated code. On a real Saturn only the earlier solo stage was tried. **Next:** docs/engine.md, steps E5, E6f and E7, which cover T1 to T6 and O1 to O8. The rest of P4 goes along with it.
 
 How to read this list:
 
@@ -22,8 +22,8 @@ How to read this list:
 
 ## T. Two players and the tether, the heart of the game
 
-- [ ] T1. Partner on screen in the opening stage: his entry scene, animation, sprites. The partner's movement and the tether's pull are already exact, see docs/motion.md.
-- [ ] T2. Draw the tether and its rings, with its stretch. The original scales it, see docs/composition.md.
+- [x] T1. Partner on screen in the opening stage: his entry scene, animation, sprites. The partner's movement and the tether's pull are already exact, see docs/motion.md.
+- [x] T2. Draw the tether and its rings, with its stretch. The original scales it, see docs/composition.md.
 - [ ] T3. Partner played by the computer, with chasing and catching up.
 - [ ] T4. Partner on pad 2, for two players, with joining and leaving.
 - [ ] T5. Hold, throw and call back the partner, and what it costs.
@@ -33,18 +33,18 @@ How to read this list:
 
 ## O. Objects and rules of play
 
-- [ ] O1. Object system: loading from the stage's list as the camera moves, updating, drawing, removing.
-- [ ] O2. The 5 object kinds of the opening stage besides rings. It has 13 of them.
+- [x] O1. Object system: loading from the stage's list as the camera moves, updating, drawing, removing.
+- [x] O2. The 5 object kinds of the opening stage besides rings. It has 13 of them.
 - [ ] O3. Item boxes and their effects, among them shrinking, growing, shield, speed, invincibility and swapping partners. **?**
 - [ ] O4. Being hit, losing rings, combining rings, falling out, running out of time. **?**
-- [ ] O5. Score, bonuses, stage end and its results screen.
+- [x] O5. Score, bonuses, stage end and its results screen.
 - [ ] O6. Springs, platforms, conveyors, switches, doors and other shared objects.
 - [ ] O7. The 11 object kinds used in three zones or more, of 96 in all, and enemies shared by several stages, with their animation and effects.
 - [ ] O8. Opening stage complete: from title card to results, with one or two players, exact.
 
 ## C. Characters
 
-- [ ] C1. Animation and art for every playable character. Knuckles is done. Then Mighty, Espio, Vector, Charmy, Heavy and Bomb.
+- [x] C1. Animation and art for every playable character. All of them load and draw in `saturn/play`.
 - [ ] C2. Their special moves. Knuckles' glide and climb are done. Then wall running, ceiling walking, air dash and flight. **?**
 - [ ] C3. Changing characters at run time, with art loaded from disc without a visible wait.
 - [ ] C4. Every pair of characters checked for memory, drawing time and tether behaviour.

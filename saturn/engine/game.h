@@ -19,7 +19,7 @@ void game_enter(void);
 void game_frame(void);
 void game_planes(void);
 void game_new(unsigned mode, unsigned zone, unsigned act);                    /* clears work RAM for game_run, Knuckles and Tails as in the recordings */
-void game_zone0(void);                                  /* for game_enter: keeps the game to zone 0 and the World Entrance */
+void game_keep(int only);                               /* for game_enter: keeps the game to stages, or to one zone and the World Entrance */
 enum { CARD = 0x8b1cac, PLAY = 0x884d58 };              /* interrupt routines at C032: title card once its stage is loaded, and a stage */
 /* Single parts of a stage's pass, to compare them with recordings */
 void game_interrupt(void);                              /* the start of a pass: video transfers */

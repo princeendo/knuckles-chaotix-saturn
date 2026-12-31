@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Builds saturn/play, zone 0 and the World Entrance through the game's own main loop, with live pads and sound, and checks it with made-up buttons.
+"""Builds saturn/play, all stages and the World Entrance through the game's own main loop, with live pads and sound, and checks it with made-up buttons.
 
 Usage: JANUS_ROOT=... uv run --no-project --with numpy python tools/play.py [frames [seed]]
-Needs build/m68c_check, build/hit/zone0.txt (tools/cover.py zone0 boot-01 ... boot-05), build/music, and for ZONES recordings made with
-SCENE=1700 python3 tools/tours.py act-01 ... act-05 and SCENE=2600 python3 tools/starts.py end (docs/engine.md). The playable disc is build/play-any, or -ntsc and -pal."""
+Needs build/m68c_check, build/hit/zone0.txt to zone5.txt (tools/cover.py zoneN boot-N1 ... boot-N5), build/music, and for STATES recordings made with
+SCENE=1700 python3 tools/tours.py act-01 act-11 ... and SCENE=2600 python3 tools/starts.py end (docs/engine.md). The playable disc is build/play-any,
+or -ntsc and -pal."""
 import csv
 import json
 import os
@@ -11,19 +12,21 @@ import pickle
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 from audio import RATE, load
 from bank import compare as match, effects, song
-from disc import build, chevoz, mednafen
-from engine import DISPLAY, art, code, layout, lists
+from disc import build, chevoz, mednafen, symbol, tools
+from engine import DISPLAY, art, layout, page, pages, translate
 from pack import pack
 from scene import Genesis, Mars, chunks
 
-OUT, SONGS, HEARD = Path('build/play'), ('05', '09'), '05'
-ZONES = {0: [f'act-0{n}' for n in range(1, 6)], 7: ['end-01']}       # recordings to find a zone's pictures in
-FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late'''.split()
+OUT, SONGS, HEARD = Path('build/play'), ('01', '02', '03', '04', '05', '07', '09'), '05'
+STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 7: 'end-01'}
+POSES = {0: 91, 1: 112, 2: 112, 3: 124, 4: 110, 5: 45, 6: 44, 7: 105}      # how the World Entrance shows the characters nobody plays
+FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted'''.split()
 FORMAT, SLOT = f'>{len(FIELDS)}I', 704 * 1024
 
 
@@ -38,16 +41,26 @@ def numbers(m, group):
         n += 1
 
 
-def zone(rom, z):
-    here = Path('build')/ZONES[z][0]
-    state = chunks((here/'scene.state').read_bytes())
-    m = Mars(state, rom)
-    groups = {g for g in range(114) if m.long(0x6003614 + 4 * g) >> 24 == 6}
-    for name in ZONES[z]:
-        for data in set(lists(Path('build')/name/'events.csv')): groups |= {s[0] for s in m.sprites(None, data)[0]}
-    rows, (stay, pics) = art(m, DISPLAY | {p for g in groups for p in numbers(m, g)})
-    print(f'zone {z}: {len(rows) // 16} pictures of groups {sorted(groups)}')
-    return {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': pics}
+def pictures(rom, hits):
+    """Lists and textures for each zone, and for each character: group n and its small parts n + 8."""
+    items = {}
+    for z, name in STATES.items():
+        state = chunks((Path('build')/name/'scene.state').read_bytes())
+        m = Mars(state, rom)
+        place = lambda g: m.long(0x6003614 + 4 * g) >> 24
+        groups = {g for g in range(16, 114) if place(g) == 6} | {int(l[2:], 16) for h in (hits if z == 7 else hits[z:z + 1]) for l in h if l[0] == ('H' if z == 7 else 'G')}
+        rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 236 * 1024)      # what saturn/engine/picture.c has from ART on
+        print(f'zone {z}: {len(rows) // 16} pictures, {len(stay):,} and {len(pics):,} bytes')
+        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': pics}
+    m.sdram = m.sdram[:0x4B00] + bytes([18] * 16) + m.sdram[0x4B10:]           # as if each were the first of the two, then without that place
+    for n in range(8):
+        items[f'K_{n:02X}'], (_, pics) = art(m, {p for g in (n, n + 8) for p in numbers(m, g)})
+        items[f'T_{n:02X}'] = bytes(c and (c - 18) & 255 for c in pics)
+    print('characters', *(f'{len(items[f"T_{n:02X}"]):,}' for n in range(8)), 'bytes')
+    return items
+
+
+def paged(rom, used): return struct.pack(f'>{len(used) + 1}I', len(used), *used).ljust(4096, b'\0') + b''.join(page(rom, p) for p in used)
 
 
 def sound(what, make):
@@ -59,35 +72,54 @@ def sound(what, make):
 def make():
     OUT.mkdir(parents=True, exist_ok=True)
     rom, items = Path('local/ju.32x').read_bytes(), {}
-    for z in ZONES: items |= zone(rom, z)
+    hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in range(6)]
+    items |= pictures(rom, hits)
     with open('build/music/songs.csv') as f: rows = {r[0]: r for r in csv.reader(f)}
     for n in SONGS: items[f'W_{n.upper()}'], items[f'N_{n.upper()}'] = sound(f'song-{n}', lambda: song(n, *map(int, rows[n][1:]))[:2])
     items['FX_W'], items['FX_D'] = sound('effects', lambda: effects()[:2])
-    text, items['LOAD'] = code(OUT, rom, 'zone0', load=True)
+    translate(OUT, *hits)
+    for z, h in enumerate(hits):
+        items[f'G_{z:02X}'] = paged(rom, pages(h, 'D'))
+        items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(pages(h, 'D'))))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
-    (OUT/'data.S').write_text('.data\n' + text)
     return items
+
+
+def blocks(d):
+    """What only one or two zones run, linked for its place in the program."""
+    gcc, at = [tools()[0]/'bin/sh2eb-elf-gcc', '-m2', '-O2', '-w'], 0x06000000 + symbol('zone_code', d/'symbols.txt')
+    (OUT/'block.ld').write_text(f'SECTIONS {{ .text {at:#x} : {{ KEEP(*(.head)) *(.text* .rodata* .data* .bss* COMMON) }} /DISCARD/ : {{ *(*) }} }}')
+    def one(z):
+        subprocess.run([*gcc, '-DM68C_PAGES', '-DSLOW=', '-Itools', '-c', OUT/f'code-{z}.c', '-o', OUT/f'block-{z}.o'], check=True)
+        subprocess.run([*gcc, '-nostdlib', '-nostartfiles', '-T', OUT/'block.ld', f'-Wl,-R,{d}/play.elf', OUT/f'block-{z}.o', '-lgcc', '-o', OUT/f'block-{z}.elf'], check=True)
+        subprocess.run([tools()[0]/'bin/sh2eb-elf-objcopy', '-O', 'binary', OUT/f'block-{z}.elf', OUT/f'block-{z}.bin'], check=True)
+        return (OUT/f'block-{z}.bin').read_bytes()
+    with ThreadPoolExecutor(6) as pool: made = {f'B_{z:02X}': b for z, b in enumerate(pool.map(one, range(6)))}
+    print('blocks', *(f'{len(b):,}' for b in made.values()), 'bytes')
+    return made
 
 
 def disc(items, region, log=None):
     media = OUT/'media'
     media.mkdir(exist_ok=True)
-    (media/'PLAY.PAK').write_bytes(pack(list(items.items()) + ([('TEST', log)] if log else []), SLOT))
-    return build('play', region, MEDIA=media, CODE=OUT/'code.c', DATA=OUT/'data.S')
+    def made(more):
+        (media/'PLAY.PAK').write_bytes(pack(list((items | more).items()) + ([('TEST', log)] if log else []), SLOT))
+        return build('play', region, MEDIA=media, CODE=OUT/'code.c')
+    return made(blocks(made({})))               # the program first, the blocks call into it
 
 
-def host(passes, seed):
+def host(passes, seed, zone=0, act=1, who='10,8'):
     """Made-up buttons for both pads, and the CRC of the memory they lead to."""
     print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
-                         env=dict(os.environ, BOOT='18,0,1', ZONE0='1', ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
     log = (OUT/'log').read_bytes()
-    return struct.pack('>I', passes) + log[-4:] + log[:-4], int.from_bytes(log[-4:], 'big')
+    return struct.pack('>I', passes) + log[-4:] + bytes([zone, act, *(int(w, 16) for w in who.split(','))]) + log[:-4], int.from_bytes(log[-4:], 'big')
 
 
 def report(name, data, passes, crc):
     r = dict(zip(FIELDS, struct.unpack_from(FORMAT, data)))
     good = r['magic'] == 0x4B43504C and r['done'] and not r['status'] and (r['passes'], r['crc']) == (passes, crc) and not r['lost_count'] and not r['unknown']
-    print(f'{name}: {"equal to the host" if good else f"FAILED, wanted crc {crc:x}"}, ' + ', '.join(f'{k} {v:x}' if k in ('lost', 'songs', 'crc') else f'{k} {v}' for k, v in r.items() if k != 'magic'))
+    print(f'{name}: {"equal to the host" if good else f"FAILED, wanted crc {crc:x}"}, ' + ', '.join(f'{k} {v:x}' if k in ('lost', 'songs', 'crc', 'wanted') else f'{k} {v}' for k, v in r.items() if k != 'magic'))
     return good
 
 

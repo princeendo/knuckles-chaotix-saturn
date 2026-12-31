@@ -22,14 +22,17 @@ static u16 shown[VIDEO/2], *seen;
 void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
 /* Display lists, walked as saturn/engine/picture.c does, to find commands that it does not know. */
 static u8 list[2048]; static u32 list_size, other[256]; static u8 icons[3];
+static u8 groups[256];                                      /* pictures the lists name: 1 in a stage, 2 in the World Entrance. For tools/cover.py */
 static void list_end(void) {
     for (u32 p=0; p<list_size && list[p];) {
         int c = list[p];
-        static const u8 size[32] = {[1]=12,[6]=6,[10]=4,[11]=4,[13]=8,[14]=8,[17]=10,[23]=12,[25]=2,[26]=4};
+        static const u8 size[32] = {[1]=12,[9]=10,[21]=4,[6]=6,[10]=4,[11]=4,[12]=14,[13]=8,[14]=8,[16]=24,[17]=10,[23]=12,[25]=2,[26]=4};
+        if (c == 1 || c == 23 || c == 13 || c == 14 || c == 16) groups[list[p+1]] |= game_ram[0xdff3] == 7 ? 2 : 1;
         if (!other[c]++ && getenv("LISTS")) { printf("list command %d:",c); for (int i=0; i<28; i++) printf(" %02x",list[p+i]); puts(""); }
-        if (c > 26 || !size[c]) break;
+        if (c == 25) groups[81] |= 3;                       /* the round opening, which goes on into the World Entrance */
+        if (c != 15 && (c > 26 || !size[c])) break;
         if (c == 26) for (int i=1; i<4; i++) icons[i-1] |= list[p+i];
-        p += c == 10 ? 4+4*list[p+3] : c == 11 ? 4+6*list[p+3] : c == 17 && list[p+1] ? 8 : size[c];
+        p += c == 15 ? 2+4*list[p+1] : c == 10 ? 4+4*list[p+3] : c == 11 ? 4+6*list[p+3] : c == 17 && list[p+1] ? 8 : size[c];
     }
     list_size = 0;
 }
@@ -135,7 +138,7 @@ static int roam(const u8 *end, size_t first) {
 static const u8 *recording; static size_t recorded, at; static unsigned frames, compared, equal, copied, roam_seed, roam_frames; static jmp_buf boot_end;
 static int phase = 2;                                       /* 1: a stage is loading, before its title card's second part. For tools/cover.py */
 void game_planes(void) {}
-void game_enter(void) { if (getenv("ZONE0")) game_zone0(); phase = 1; }
+void game_enter(void) { if (getenv("KEEP")) game_keep(atoi(getenv("KEEP"))); phase = 1; }
 static u32 handler_at(size_t i) { load(recording + i * RECORD,want); return get16(want+0xc032) << 16 | get16(want+0xc034); }
 void game_frame(void) {
     static u32 before;
@@ -174,7 +177,7 @@ void game_frame(void) {
 static int boot(const u8 *records, size_t n) {
     unsigned mode, zone, act;
     if (sscanf(getenv("BOOT"),"%x,%u,%u",&mode,&zone,&act) != 3) return 2;
-    game_new(mode,zone,act);
+    game_new(mode,zone,act); if (getenv("PAIR")) { unsigned a,b; sscanf(getenv("PAIR"),"%x,%x",&a,&b); put16(ram+0xe038,a); put16(ram+0xe03a,b); }
     recording = records; recorded = n;
     if (getenv("ROAM") && sscanf(getenv("ROAM"),"%u,%u",&roam_seed,&roam_frames) == 2) srandom(roam_seed);
     if (!setjmp(boot_end)) game_run();

@@ -104,13 +104,16 @@ void game_new(unsigned mode, unsigned zone, unsigned act)
     memset(r+0xdffe,1,5);                               /* the next act of each zone, as in a new game */
 }
 
-/* shortcut: other zones become zone 0 and other modes the World Entrance, until code is loaded per zone (E6e). */
-void game_zone0(void)
+/* shortcut: modes that are not a stage become the World Entrance until the menus are in (P4). */
+void game_keep(int only)
 {
-    u8 *r = game_ram, act = r[0xdffe];
+    u8 *r = game_ram;
     unsigned zone = get16(r+0xdff2);
     if ((get16(r+0xdfde) & 0x78) != 0x18) { put16(r+0xdfde,0x18); put16(r+0xdfe0,0); put16(r+0xdff2,7); put16(r+0xdff4,0); }
-    else if (zone && zone != 7) { put16(r+0xdff2,0); put16(r+0xdff4,act - 1u < 5 ? act : 1); }
+    else if (only >= 0 && zone != only && zone != 7) {
+        unsigned act = only < 5 ? r[0xdffe + only] : 1;
+        put16(r+0xdff2,only); put16(r+0xdff4,act - 1u < 5 ? act : 1);
+    }
 }
 
 void game_run(void)

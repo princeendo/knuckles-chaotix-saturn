@@ -39,8 +39,25 @@ def lists(path):
 DISPLAY = {(19, n) for n in (1, 2, 3, *range(15, 27), 37, *range(47, 59), 62)}      # the score, time and rings
 
 
-def art(m, wanted):
-    """Rows and textures (those that stay in VDP1 memory, those that are loaded) for pictures given as (group, number)."""
+def art(m, wanted, room=1 << 30):
+    """Rows and textures (those that stay in VDP1 memory, those that are loaded) for pictures given as (group, number).
+    What does not fit into room is loaded too, first the largest that fit a small slot (SLOT in saturn/engine/picture.c)."""
+    moved = set()
+    while True:
+        rows, textures = placed(m, wanted, moved)
+        over = len(textures[0]) - room
+        if over <= 0: return rows, textures
+        small = sorted(((size, key) for key, size in sizes(rows) if size <= 3328), reverse=True)
+        while over > 0:
+            size, key = small.pop(0)
+            moved.add(key)
+            over -= size
+
+
+def sizes(rows): return [((g, n), (size >> 8) * 8 * (size & 255)) for g, n, kind, _, _, _, _, size, _ in struct.iter_unpack('>4B2h2HI', rows) if not kind & 4]
+
+
+def placed(m, wanted, moved):
     textures, rows, front = (Textures(), Textures()), b'', lambda p: m.palette[p] >> 15 ^ m.mode >> 7 & 1
     for group, n in sorted(wanted):
         try: x, y, w, h, pixels = m.bitmap(group, n, 0)
@@ -48,7 +65,7 @@ def art(m, wanted):
         used = set(pixels) - {0}
         ranks = [{front(p + half) for p in used if p + half < 256} or {1} for half in (0, 128)]
         if len(ranks[0]) > 1: print(f'picture {group} {n} has both priorities')
-        wide, loaded = w + 7 & ~7, group < 16 or m.long(0x6003614 + 4 * group) >> 24 == 2
+        wide, loaded = w + 7 & ~7, group < 16 or m.long(0x6003614 + 4 * group) >> 24 == 2 or (group, n) in moved
         at = textures[loaded].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(h)))
         rows += struct.pack('>4B2h2HI', group, n, max(ranks[0]) | max(ranks[1]) << 1 | loaded << 2, 0, x, y, w, wide // 8 << 8 | h, at)
     return rows, [bytes(t.data) for t in textures]
@@ -68,20 +85,28 @@ def picture(here, rom):
     return layout(m, Genesis(c), rows), rows, textures, struct.pack('>256H', *m.palette)
 
 
-def code(out, rom, *names, load=False):
-    """Translates the routines that build/hit lists for the names to out/code.c. Returns assembly text with the game's data pages they read,
-    and with load also the pages that are only read while a stage loads, for game_enter in saturn/play/main.c."""
-    hits = {tuple(l.split()) for n in names for l in Path(f'build/hit/{n}.txt').read_text().splitlines()}
-    (out/'only').write_text(''.join(f'{a}\n' for k, a in sorted(hits) if k == 'F'))
+def translate(out, *hits):
+    """The routines of each set of hits (lines of tools/cover.py) to out/code.c, and for more than one also to out/code-0.c and so on."""
+    for n, h in enumerate(hits): (out/f'only-{n}').write_text(''.join(f'{l[2:]}\n' for l in sorted(h) if l[0] in 'FM'))
+    busy = {l[2:] for h in hits for l in h if l[0] == 'F'}
+    (out/'slow').write_text(''.join(f'{a}\n' for a in sorted({l[2:] for h in hits for l in h if l[0] == 'M'} - busy)))
+    env = {'ONLY': str(out/'only-0')} if len(hits) == 1 else {'ZONES': ' '.join(str(out/f'only-{n}') for n in range(len(hits))), 'SLOW': str(out/'slow')}
     subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', out/'code.c',
-                    *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, ONLY=str(out/'only')), check=True, stdout=subprocess.DEVNULL)
-    pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
-    (out/'pages.bin').write_bytes(b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in pages))
-    table = '\n'.join(f'.long pages + {pages.index(p) * 4096}' if p in pages else '.long 0' for p in range(0x180))
-    text = f'.align 4\npages: .incbin "{(out/"pages.bin").resolve()}"\n.global game_page, _game_page\n.align 4\ngame_page:\n_game_page:\n{table}\n'
-    if not load: return text
-    more = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'L'} - set(pages))
-    return text, struct.pack(f'>{len(more) + 1}I', len(more), *more).ljust(4096, b'\0') + b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in more)
+                    *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, **env), check=True, stdout=subprocess.DEVNULL)
+
+
+def pages(hits, kinds): return sorted({int(l[2:], 16) - 0x880000 >> 12 for l in hits if l[0] in kinds})
+def page(rom, p): return rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096]
+
+
+def code(out, rom, *names):
+    """Translates the routines that build/hit lists for the names to out/code.c. Returns assembly text with the game's data pages they read."""
+    hits = {l for n in names for l in Path(f'build/hit/{n}.txt').read_text().splitlines()}
+    translate(out, hits)
+    used = pages(hits, 'D')
+    (out/'pages.bin').write_bytes(b''.join(page(rom, p) for p in used))
+    table = '\n'.join(f'.long pages + {used.index(p) * 4096}' if p in used else '.long 0' for p in range(0x180))
+    return f'.align 4\npages: .incbin "{(out/"pages.bin").resolve()}"\n.global game_page, _game_page\n.align 4\ngame_page:\n_game_page:\n{table}\n'
 
 
 def main():

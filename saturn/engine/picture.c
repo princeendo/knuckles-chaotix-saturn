@@ -10,6 +10,7 @@
 #define MAP(n) VDP2_VRAM_ADDR(2, 0x4000 * (n))
 #define LINES(n) VDP2_VRAM_ADDR(3, 0x400 * (n))
 #define BACK VDP2_VRAM_ADDR(3, 0x1FFFE)
+#define SKY VDP2_VRAM_ADDR(3, 0x1FC00)                      /* or a colour for each line */
 #define COLOURS ((volatile uint16_t *)0x25F00000)
 /* VDP1 memory: commands, the game's cells again, then 32X art. A Genesis sprite column is 8 dots wide in memory, as a texture is. */
 #define COMMANDS ((volatile uint16_t *)0x25C00000)
@@ -19,12 +20,13 @@ enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TI
 /* Pictures that are loaded one by one, unpacked. shortcut: 433 KB for the largest pair of characters, pack them as the original does when
    low work RAM gets short */
 static const u8 *pictures;
-u32 picture_loads, picture_unknown, picture_no_art;
+u32 picture_loads, picture_unknown, picture_no_art, picture_wanted;      /* the last picture that is not in the list */
 static struct { const struct art *art; u32 used; } slot[SMALL + BIG];
 static const struct layout *layout;
 static const struct art *art;
 static u16 scroll[64], list[2][LIST], shown[256];
 static struct { const struct art *art; int x, y, flags, gone; } kept;           /* a picture that loses its lowest line in each pass */
+static u16 sky[64];                 /* pairs: how many lines, two colours that take turns. 0 lines end it */
 static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
 static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
@@ -99,12 +101,18 @@ static void screen(int n)
     vdp2_scrn_sf_set(which, VDP2_SCRN_SF_MODE_1, VDP2_SCRN_SF_TYPE_CELL_PRIORITY, VDP2_SCRN_SF_CODE_A);
 }
 
+void picture_recast(void)
+{
+    kept.art = 0;
+    for (int i = 0; i < SMALL + BIG; i++) slot[i].art = 0;
+}
+
 void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes)
 {
     layout = l;
     art = a;
-    kept.art = 0;
-    for (int i = 0; i < SMALL + BIG; i++) slot[i].art = 0;
+    sky[0] = 0;
+    picture_recast();
     for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)stay)[i];
 }
 
@@ -138,6 +146,21 @@ void picture_list(u32 a, u32 v)
     else if (length[filling] < LIST) list[filling][length[filling]++] = v;
 }
 
+/* What lies behind everything, as at SDRAM 0x60030A4. shortcut: the mean of the two colours that the original gives to every other dot */
+static void back(const uint16_t *mars)
+{
+    u32 at = sky[0] ? SKY : BACK;
+    if (sky[0]) {
+        volatile uint16_t *to = (volatile uint16_t *)SKY, *end = to + 224;
+        for (const u16 *s = sky; *s; s += 2) {
+            u32 a = mars[s[1] >> 8], b = mars[s[1] & 255], c = ((a & 0x7BDE) >> 1) + ((b & 0x7BDE) >> 1) + (a & b & 0x421);
+            for (int n = *s; n && to < end; n--) *to++ = c;
+        }
+    }
+    VDP2REG(0xAC) = (sky[0] != 0) << 15 | (at >> 17 & 7);
+    VDP2REG(0xAE) = at >> 1;
+}
+
 void picture_planes(void)
 {
     layer_show();
@@ -146,6 +169,7 @@ void picture_planes(void)
     VDP2REG(0x84) = scroll[1] & 255;
     const uint16_t *mars = (const uint16_t *)game_colours;
     if (shown[0] != mars[0]) *(volatile uint16_t *)BACK = mars[0] & 0x7FFF;     /* an empty Genesis dot shows this, not the backdrop of the Genesis */
+    back(mars);
     for (int i = 0; i < 256; i++) if (shown[i] != mars[i]) COLOURS[256 + i] = (shown[i] = mars[i]) & 0x7FFF;
 }
 
@@ -210,6 +234,7 @@ static const struct art *find(u32 key)
         if (k == key) return art + i;
         if (k < key) low = i + 1; else high = i;
     }
+    if (layout->count) picture_wanted = key;
     picture_no_art += layout->count != 0;                   /* none are expected while a stage loads */
     return 0;
 }
@@ -388,6 +413,7 @@ static void waved(int front, const u8 *p)
 static void mars(int front)
 {
     const u8 *p = (const u8 *)list[filling], *end = p + 2 * length[filling];
+    if (!layout->count) return;                             /* a stage loads. Its request to the 32X comes this way too: zone, act, characters */
     while (p < end) {
         const int16_t *w = (const int16_t *)p;
         switch (p[0]) {
@@ -397,6 +423,20 @@ static void mars(int front)
             if (front) { kept.x += w[1]; kept.y += w[2]; layer_move(w[1], w[2]); }
             p += 6;
             break;
+        case 9:                                             /* a line */
+            if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
+                volatile uint16_t *c = command;
+                c[0] = 6; c[2] = 0xC0; c[3] = (front ? 3 : 0) << 14 | 0x100 | p[1];
+                for (int i = 0; i < 4; i++) c[6 + i] = w[1 + i];
+                command += 16;
+            }
+            p += 10;
+            break;
+        case 15:                                            /* colours behind everything, until the next stage */
+            for (int i = 0; i < 2 * p[1] && i < 62; i++) sky[i] = w[1 + i];
+            p += 2 + 4 * p[1];
+            break;
+        case 21: p += 4; break;                             /* who has which colours: saturn/play loads the characters with them */
         case 12: turned(front, p); p += 14; break;
         case 16: waved(front, p); p += 24; break;
         case 13:                                            /* a picture falls apart at once */

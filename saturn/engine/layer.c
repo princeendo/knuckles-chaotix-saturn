@@ -22,7 +22,7 @@ static int turn;
 
 /* x and y in 64ths, speeds in 1024ths of a dot for each pass */
 static struct dot { int16_t x, y, vx, vy, ax, ay; u8 colour, left; } dot[DOTS] __attribute__((aligned(16)));
-static u32 drawn[DOTS];                                     /* place and colour << 24 */
+static u32 drawn[DOTS] __attribute__((section(".lwram.bss.drawn")));                                     /* place and colour << 24 */
 static int dots, shown, opened;
 
 static int sine(int angle)                                  /* 256 steps, 16384 is one */
