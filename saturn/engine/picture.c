@@ -14,13 +14,13 @@
 #define COLOURS ((volatile uint16_t *)0x25F00000)
 /* VDP1 memory: commands, the game's cells again, then 32X art. A Genesis sprite column is 8 dots wide in memory, as a texture is. */
 #define COMMANDS ((volatile uint16_t *)0x25C00000)
-enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TILE_BYTES, SLOT = 3328, SMALL = 24, BIG_SLOT = 20736, BIG = 5,
-       ART = SLOTS + SLOT * SMALL + BIG_SLOT * BIG, LIST = 512 };    /* two command lists, one is drawn while the other is built */
+enum { HALF = 0x4000, TILES = 2 * HALF, TILE_BYTES = 0x10000, SLOTS = TILES + TILE_BYTES, SLOT = 3328, SMALL = 24, BIG_SLOT = 20736, BIG = 5, HUGE_SLOT = 23808,      /* the last big one */
+       ART = SLOTS + SLOT * SMALL + BIG_SLOT * (BIG - 1) + HUGE_SLOT, LIST = 512 };    /* two command lists, one is drawn while the other is built */
 
 /* Pictures that are loaded one by one, unpacked. shortcut: 433 KB for the largest pair of characters, pack them as the original does when
    low work RAM gets short */
 static const u8 *pictures;
-u32 picture_loads, picture_unknown, picture_no_art, picture_wanted;      /* the last picture that is not in the list, or FF and a command that is not known */
+u32 picture_loads, picture_unknown, picture_no_art, picture_wanted;      /* the last picture that is not in the list, or FF and a command that is not known, 1 and a picture without a free place, 2 and the size of a turned one */
 static struct { const struct art *art; u32 used; } slot[SMALL + BIG];
 static const struct layout *layout;
 static const struct art *art;
@@ -179,13 +179,13 @@ static u32 place(const struct art *a)
 {
     if (!(a->kind & LOADED)) return ART + a->texture;
     u32 bytes = (a->size >> 8) * 8 * (a->size & 255), big = bytes > SLOT;
-    int first = big ? SMALL : 0, oldest = first;
+    int first = bytes > BIG_SLOT ? SMALL + BIG - 1 : big ? SMALL : 0, oldest = first;
     for (int i = first; i < (big ? SMALL + BIG : SMALL); i++) {
         if (slot[i].art == a) { slot[i].used = lists; return slot_at(i); }
-        if (slot[i].used < slot[oldest].used) oldest = i;
+        if (slot[i].used < slot[oldest].used && (i < SMALL + BIG - 1 || slot[oldest].used + 2 > lists)) oldest = i;     /* the last is kept for the largest */
     }
     u32 at = slot_at(oldest);
-    if (bytes > BIG_SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; return 0; }
+    if (bytes > HUGE_SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; picture_wanted = 0x10000 | a->group << 8 | a->number; return 0; }
     const uint32_t *from = (const uint32_t *)(pictures + a->texture);
     volatile uint32_t *to = (volatile uint32_t *)(COMMANDS + (at >> 1));
     for (u32 n = bytes >> 2; n; n--) *to++ = *from++;       /* textures are 8 dots wide at least */
@@ -390,8 +390,8 @@ static void waved(int front, const u8 *p)
     wide = wide + 7 & ~7;
     if (first + wide > 320) first = 320 - wide;
     int oldest = SMALL;
-    for (int i = SMALL; i < SMALL + BIG; i++) if (slot[i].used < slot[oldest].used) oldest = i;
-    if (wide <= 0 || wide * q.high > BIG_SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; return; }
+    for (int i = SMALL; i < SMALL + BIG; i++) if (slot[i].used < slot[oldest].used && (i < SMALL + BIG - 1 || slot[oldest].used + 2 > lists)) oldest = i;
+    if (wide <= 0 || wide * q.high > BIG_SLOT || slot[oldest].used + 2 > lists) { picture_no_art++; picture_wanted = 0x20000 | wide * q.high >> 4; return; }
     slot[oldest].art = 0;
     slot[oldest].used = lists;
     u32 at = slot_at(oldest);
