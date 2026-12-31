@@ -143,3 +143,40 @@ The [Original / Saturn / Extras design](docs/enhancements.md) is outside the ord
 - [ ] OPT-1b. Deferred until Mighty is documented in C1 and enhancements resume. Compare both roles, timing and grip positions, then count missing frames. No runtime changes.
 - [ ] OPT-2. Deferred [Saturn visual trials](docs/enhancements.md#saturn-visual-proposals). Start with one sunset and compare memory, timing and readability with effects off and on.
 - [x] OPT-1c. Reviewed prototype palettes, body sequences and ring turns privately. Playback studies do not settle OPT-1b or prove unused states.
+
+### Optional work queue
+
+Use the [handoff](docs/optional-work.md) only when asked to resume enhancements. Start with OPT-1d for research. OPT-1b still waits for Mighty. All dependencies below point one way from optional work to the port. Each idea can be declined independently.
+
+#### Sonic and Tails
+
+- [ ] OPT-1d. Trace both pads and both roles where supported. Identify the actions behind the unverified sequences and document unreachable or unresolved cases separately.
+- [ ] OPT-1e. After OPT-1d, resolve hand, ring and tail timing, including flight candidates. Recheck the field roll and separate confirmed playback from illustrative previews.
+- [ ] OPT-3. After OPT-1b/e, estimate a fixed pair, Sonic using Mighty’s rules and full roster entries separately. **Owner** chooses scope, moves, unlocks and acceptable gaps before runtime work.
+- [ ] OPT-4. After OPT-3, design an optional private asset pack. Test missing, mismatched and truncated input. Original must boot with no prototype files.
+- [ ] OPT-5. After OPT-4, Mighty in C1/C2 and T1–T6, test Sonic using Mighty’s rules if chosen. Compare identical inputs in both slots, including wall contact, throw and recall.
+- [ ] OPT-6. After OPT-4 and T1–T6, test Tails in both slots with independent tails and ring grip. If flight is approved, check lift, fatigue, release and route shortcuts separately.
+- [ ] OPT-7. After both characters and O8, try Project Crackers as a fixed-pair Extras challenge. Finish and retry with CPU and pad 2, then return without changing Original.
+- [ ] OPT-8. Only for approved roster additions, after C3/C4 and G3, cover selection, portraits, swaps, all legal pairs, World Entrance, special/bonus stages, results and endings. Check both player orders and disc loads.
+
+#### Modes and extras
+
+- [ ] OPT-9. After G2/G7, prototype Original, Saturn and Extras navigation. Test clean boot, missing extras, back, reset and separate persistence with full or damaged storage.
+- [ ] OPT-10. After G3 and OPT-9, offer direct partner selection in Saturn mode. Test cancel, both pads and return to the original selection rules.
+- [ ] OPT-11. After OPT-9, define approved unlocks. Consider all six Chaos Rings as a reward condition. Test new, partial and complete saves without rewriting Original progress.
+- [ ] OPT-12. After O5 and OPT-9, Time Attack with records by stage, pair and rules. Verify retry, ties, timing across regions and persistence. Evaluate ghost size and replay drift separately.
+- [ ] OPT-13. After S4–S9 and G5, Boss Rush. Check encounter resets, timer, retry, defeat and completion.
+- [ ] OPT-14. Museum. Outline prototype history and port comparisons, source each claim and use only approved material. Test browsing and missing exhibits.
+- [ ] OPT-15. After S1 and O8, try one Encore layout with remixed objects. Verify both players can finish and the original layout remains exact.
+- [ ] OPT-16. After T4–T6 and G8, try a two-player competitive challenge. Define scoring, ties, rematch and disconnect behavior.
+- [ ] OPT-17. After T4–T6, try Perfect Partner cooperative timing challenges. Check scoring with synchronized and deliberately mistimed inputs.
+
+#### Visual trials and validation
+
+- [ ] OPT-2a. OPT-2 sunset after S2 and S4. Test gradient, palette interpolation and silhouettes without changing game time.
+- [ ] OPT-2b. After S2, test parallax, clouds, water distortion, haze and underwater tint. Check scroll conflicts at layer boundaries.
+- [ ] OPT-2c. Test lighting, translucent scenery, weather and particles against crowded scenes and crumbling platforms.
+- [ ] OPT-2d. After T2 and O3, test shadows, ring and tether highlights and capped trails with enlarged players.
+- [ ] OPT-2e. After X1–X3, compare rotation backgrounds and enhanced special-stage geometry against the original courses and controls.
+- [ ] OPT-2f. Track each [zone sketch](docs/enhancements.md#zone-sketches) independently as tried, kept or dropped with evidence.
+- [ ] OPT-18. For each candidate, run the [comparison checks](docs/optional-work.md#comparison-checks) before enabling it. **Owner** decides what ships and verifies hardware.
