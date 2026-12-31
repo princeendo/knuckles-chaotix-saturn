@@ -251,7 +251,7 @@ def main():
         todo += done[a].calls - set(done)
     with open(sys.argv[2], 'w') as f:
         print('/* Made from the game by tools/m68c.py. Private, never commit. */\n#include "m68c.h"', file=f)
-        hand = {int(a, 16) for a in os.environ.get('HAND', '').split()}
+        hand = {0x8f4000, 0x8f4084, 0x8f41b4} | {int(a, 16) for a in os.environ.get('HAND', '').split()}     # saturn/engine/video.c
         for a in sorted(done): print(f'{"" if a in hand else "static "}void F_{a:x}(void);', file=f)
         only = {int(l, 16) for l in open(os.environ['ONLY'])} if 'ONLY' in os.environ else set(done)
         for a in sorted(set(done) - hand): print(done[a].text() if a in only else f'static void F_{a:x}(void) {{ missing({a:#x}u); }}', file=f)

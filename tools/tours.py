@@ -4,7 +4,7 @@
 Usage: python3 tools/tours.py [name ...]    needs local/ju.32x, make replay, and build/m68c_check (docs/porting.md)
 
 Stages and boss fights are reached by forced entries, not by play. In a boss fight the players are first held at the
-boss's start object. Results are printed, recordings stay in build/ (about 8 GB for all)."""
+boss's start object. Results are printed, recordings stay in build/ (about 13 GB for all)."""
 import os
 import re
 import subprocess
@@ -25,7 +25,7 @@ def entry(zone, act):
 
 
 def record(name, route, first, end, poke):
-    env = dict(os.environ, MODE='884c26', MID='1', DUMP=f'{first},{end}', POKE=' '.join(poke))
+    env = dict(os.environ, MODE='884c26', MID='1', VIDEO='1', DUMP=f'{first},{end}', POKE=' '.join(poke))
     subprocess.run(['sh', 'tools/trace.sh', 'ju', route, name, str(end)], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
     for f in UNUSED: (ROOT / 'build' / name / f).unlink(missing_ok=True)
 
@@ -63,12 +63,14 @@ def tours(rom):
 
 def check(name):
     """Passes, exact passes and routines missing: for the object half and the player half, each pass from recorded memory, then
-    for whole passes that run on alone from the first one with only the pads."""
-    for half, env in (('objects', {}), ('players', {'PLAYERS': '1'}), ('alone', {'FREE': '0'})):
+    for whole passes that run on alone from the first one with only the pads. Alone, video memory is compared too if it was recorded."""
+    video = ROOT / 'build' / name / 'video.bin'
+    alone = {'FREE': '0', **({'VIDEO': str(video)} if video.exists() else {})}
+    for half, env in (('objects', {}), ('players', {'PLAYERS': '1'}), ('alone', alone)):
         r = subprocess.run(['build/m68c_check', ROM, f'build/{name}/mid.bin', f'build/{name}/ram.bin'],
                            cwd=ROOT, env=dict(os.environ, **env), capture_output=True, text=True, errors='replace')
         m = re.search(r'(\d+) passes, (\d+) exact in all memory, (\d+) missing', r.stdout)
-        if half == 'alone' and (a := re.search(r'(\d+) passes alone, (?:all exact|then \d+ bytes differ, (\d+) missing)', r.stdout)):
+        if half == 'alone' and (a := re.search(r'(\d+) passes(?: alone)?, (?:all exact|then (?:the video|\d+ bytes differ, (\d+) missing))', r.stdout)):
             yield half, whole, int(a[1]), int(a[2] or 0)
             continue
         if not m: sys.exit(f'{name} {half}: {r.stdout[-300:]}')

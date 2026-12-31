@@ -2,7 +2,7 @@
    object lists. The CRC of all 64 KiB afterwards must equal the host's. Results are read by tools/objects.py. */
 #include <janus.h>
 #include <string.h>
-#include "m68c.h"
+#include "../engine/video.c"
 
 enum { STATES = 4, CALLS = 4 };
 struct result {
@@ -17,6 +17,7 @@ static u8 colours[512] __attribute__((aligned(4)));
 
 u32 io_read(u32 a, int size) { return a - 0xa15200 < 512 ? size == 1 ? colours[a & 511] : get16(colours + (a & 511)) : 0; }
 void io_write(u32 a, u32 v, int size) { if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); } }
+void video_put(int kind, u32 at, u32 value) { (void)kind; (void)at; (void)value; }       /* no picture here */
 void missing(u32 a) { result.missing = a; }
 
 static uint32_t crc32(const u8 *p, uint32_t n)

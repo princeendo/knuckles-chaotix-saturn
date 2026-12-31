@@ -48,6 +48,8 @@ Times are from Mednafen NTSC. The two player figures do not cover the same code,
 
 The next steps are in docs/engine.md.
 
+`make tours` also saves the original's video memory. With `FREE=0 VIDEO=.../video.bin` the check compares it after every pass.
+
 ## Run it
 
 ```sh

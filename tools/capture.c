@@ -48,8 +48,13 @@ static void video(const void *p, unsigned w, unsigned h, size_t stride) {
 /* Write ownership: one row per CPU, PC, 256-byte page and size. Needs the traced core. */
 struct owner { unsigned used, cpu, pc, page, size, low, high, count, first, last; };
 static struct owner owners[1<<18];
-static FILE *events, *ram, *mid, *vdp;
+static FILE *events, *ram, *mid, *vdp, *cells;
+static unsigned char *pico;
 static unsigned from = 1, to, dumped;
+/* VIDEO=1 with DUMP also saves cells and maps, 64 colours and 64 scroll values with every ram.bin record, to video.bin. */
+static void dump_video(void) {
+    if (fwrite(pico+0x10000,65536,1,cells) != 1 || fwrite(pico+0x22010,128,1,cells) != 1 || fwrite(pico+0x22100,128,1,cells) != 1) exit(8);
+}
 static void dump(FILE *f, unsigned tag) {
     if (fwrite(&tag,4,1,f) != 1 || fwrite(retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM),65536,1,f) != 1) exit(8);
 }
@@ -93,7 +98,7 @@ static void trace(int kind, int cpu, unsigned pc, unsigned a, unsigned d, int si
         /* The main loop clears FFFFD1 bit 7 when its pass is complete, then waits for VBlank.
            Sampling here avoids the half-updated objects visible at the end of retro_run. */
         if (ram && kind == 'w' && cpu == 0 && a == 0xffffd1 && !(d & 0x80) && frame >= from && frame < to)
-            dump(ram, frame), dumped++;
+        { dump(ram, frame); dumped++; if (cells) dump_video(); }
         /* 0x891D2A clears FFFEC3 after the players moved and before stage objects can push them.
            The tag is the index of the ram.bin record that started this pass. */
         if (mid && dumped && kind == 'w' && cpu == 0 && a == 0xfffec3 && frame >= from && frame < to)
@@ -175,7 +180,9 @@ int main(int argc, char **argv) {
         if (sscanf(getenv("DUMP"),"%u,%u",&from,&to) != 2) return 2;
         ram = fopen("ram.bin","wb");
         mid = getenv("MID") ? fopen("mid.bin","wb") : NULL;
-        if (!ram || (getenv("MID") && !mid)) return 4;
+        cells = getenv("VIDEO") ? fopen("video.bin","wb") : NULL;
+        pico = dlsym(RTLD_DEFAULT,"PicoMem");
+        if (!ram || !pico || (getenv("MID") && !mid) || (getenv("VIDEO") && !cells)) return 4;
     }
     void (**hook)(int, int, unsigned, unsigned, unsigned, int) = dlsym(RTLD_DEFAULT,"trace_hook");
     if (hook) {
@@ -244,7 +251,7 @@ int main(int argc, char **argv) {
         }
     }
     if (hook) owners_write();
-    if ((ram && fclose(ram)) || (mid && fclose(mid)) || (vdp && fclose(vdp)) || (draw && fclose(draw)) || (pcm && fclose(pcm)) || (chip && fclose(chip))) return 8;
+    if ((ram && fclose(ram)) || (mid && fclose(mid)) || (cells && fclose(cells)) || (vdp && fclose(vdp)) || (draw && fclose(draw)) || (pcm && fclose(pcm)) || (chip && fclose(chip))) return 8;
     retro_unload_game();
     retro_deinit();
     return pending != EOF || fclose(log);

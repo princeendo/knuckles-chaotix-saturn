@@ -22,13 +22,13 @@ In all 40 recordings the translated code touches the hardware in few places, and
 | Pads | 8F45E8, 8F45F0 | Saturn pads, both players |
 | Sound requests | 8F6E76, 8F6E72, 8F6EFA | The existing music and effects code |
 
-The original's chips are not imitated at run time. Each routine in the middle column gets a Saturn version that does the same job.
+The original's chips are not imitated at run time. The routines in the middle column that copy, unpack or draw get a Saturn version that does the same job. Simple writes go through a function that keeps the next address.
 
 ## Steps
 
 Each ends with a check against the original, a frame time and a commit.
 
-- [ ] E1. Video transfers by hand, on the host first: tile memory, maps, scroll and sprite table after each pass equal the original's.
+- [x] E1. Video transfers, on the host first: `saturn/engine/video.c`. Tile memory, maps, colours, scroll values and sprite table equal the original's after every pass in all 37 recordings, running alone. Three routines that copy whole blocks are written by hand. The others write one value after another through `video_port()`.
 - [ ] E2. One Saturn program that runs whole passes of the opening stage from a saved state, without a picture: memory equal to the host after each pass, and its time.
 - [ ] E3. Picture: planes, colours, Genesis sprites and the display list, with character art loaded picture by picture (docs/budget.md). Equal stills, as for the present stage.
 - [ ] E4. Pads and sound. From here it can be played, with partner, tether and objects.

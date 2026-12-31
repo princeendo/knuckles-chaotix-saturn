@@ -7,7 +7,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include "m68c.h"
+#include "../saturn/engine/video.c"
 enum { RECORD = 65540 };
 struct cpu cpu; M68C_MEMORY
 static u8 ram[65536], want[65536], start[65536], *image;
@@ -27,8 +27,13 @@ u32 io_read(u32 a, int size)
     }
     return a == 0xa15120 ? busy : 0;
 }
+/* Cells and maps, colours, scroll values, as in capture-trace's video.bin */
+enum { VIDEO = 65536 + 256 };
+static u16 shown[VIDEO/2], *seen;
+void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
 void io_write(u32 a, u32 v, int size)
 {
+    if (a - 0xc00000 < 8) video_port(a,v,size);
     if (a - 0xa15200 < 512) { if (size == 1) colours[a & 511] = v; else put16(colours + (a & 511),v); }
     if (size == 1 && (a == 0xa10003 || a == 0xa10005)) select_line[a == 0xa10005] = v >> 6 & 1;
 }
@@ -57,7 +62,8 @@ static const u32 objects[] = {0x891d2a, 0x8aab82, 0x880e18, 0x8f4b5c, 0}, player
 static int run_free(const u8 *end, size_t n, size_t first) {
     size_t i = first;
     load(end+i*RECORD,ram);
-    unsigned mode = get16(ram+0xdfde);
+    unsigned mode = get16(ram+0xdfde), video = 0;
+    if (seen) memcpy(shown,(u8 *)seen+i*VIDEO,VIDEO);
     for (; i+1 < n; i++) {
         load(end+(i+1)*RECORD,want);
         if (get16(want+0xdfde) != mode) break;
@@ -69,9 +75,14 @@ static int run_free(const u8 *end, size_t n, size_t first) {
         run(players); run(objects);
         int wrong = 0;
         for (int a=top & 0xffff; a<65536; a++) if (ram[a] != want[a] && !(a == 0xffd1 && !((ram[a] ^ want[a]) & 0x7f))) { if (wrong++ < 12) printf("pass %zu: %04x %02x/%02x\n",i,a,ram[a],want[a]); }
+        if (seen) {
+            const u16 *w = seen + (i+1)*(VIDEO/2);
+            for (int a=0; a<VIDEO/2; a++) if (shown[a] != w[a] && video++ < 12) printf("pass %zu: video %05x %04x/%04x\n",i,2*a,shown[a],w[a]);
+            if (video) { printf("%zu passes, then the video memory differs in %u words\n",i-first,video); return 1; }
+        }
         if (wrong || lost_count) { printf("%zu passes alone, then %d bytes differ, %u missing\n",i-first,wrong,lost_count); return 1; }
     }
-    printf("%zu passes alone, all exact\n",i-first);
+    printf("%zu passes alone, all exact%s\n",i-first,seen ? ", video memory too" : "");
     return 0;
 }
 int main(int argc, char **argv) {
@@ -81,6 +92,7 @@ int main(int argc, char **argv) {
     image = file(argv[1],&n); game_rom = image;
     u8 *mid = file(argv[2],&m), *end = file(argv[3],&k);
     top = image[0]<<24 | image[1]<<16 | image[2]<<8 | image[3];
+    if (getenv("VIDEO")) { size_t v; seen = (u16 *)file(getenv("VIDEO"),&v); if (v/VIDEO < k/RECORD) return 2; }       /* with FREE */
     if (getenv("FREE")) return run_free(end,k/RECORD,atoi(getenv("FREE")));
     unsigned passes = 0, exact = 0, other = 0, mode = 0, show = argc > 4 ? atoi(argv[4]) : 0, shown = 0;
     static unsigned bad[65536], runs[256], kinds[256][64], same;
