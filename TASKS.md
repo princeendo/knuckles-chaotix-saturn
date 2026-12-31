@@ -197,3 +197,7 @@ Use the [handoff](docs/optional-work.md) only when asked to resume enhancements.
 - [x] OPT-9g. [Playable foreground and background transitions](optional/daylight/README.md#foreground-and-background) in KC TWILIGHT. Compare with KC DAYLIGHT during OPT-9f, especially shadow detail near platform edges.
 - [x] OPT-9h. [Player and enemy lighting](optional/daylight/README.md#characters-and-enemies) on the separate KC AFTERGLOW disc. Compare with KC TWILIGHT on hardware during OPT-9f. Check hit flashes, enemy contrast, HUD stability and RGB555 steps.
 - [x] OPT-9i. [Combined playable lighting comparison](optional/daylight/README.md#all-three-versions-on-one-disc) on the separate KC LIGHTING disc. On console during OPT-9f, hold Night with R and switch X/Y/Z during movement, then repeat in the automatic loop.
+
+## Repository maintenance
+
+- [x] Establish recurring [storage reviews](AGENTS.md#storage-is-part-of-done), verify the private archive and clean initial replay and upstream screening scratch.

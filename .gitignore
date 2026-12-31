@@ -18,3 +18,5 @@ __pycache__/
 *.state
 *.elf
 *.BIN
+
+/local_agent_guidance.md

@@ -8,7 +8,7 @@ Start with [results and compatibility](research_log.md) and [next steps](TASKS.m
 
 | Task | Needs |
 |---|---|
-| `make test` | Python 3.9 or later, make and a C compiler. No game or firmware. |
+| `make test` | Python 3.10 or later, make and a C compiler. No game or firmware. |
 | `make inventory` | Your own ZIPs of the 32X game |
 | `make contents` | The inventory requirements. Counts stages and objects in the Japan/USA edition |
 | `make replay` | Both editions, Git, a C compiler, zlib and an Apple Silicon Mac. `tools/replay.sh` currently builds for that platform only. |
