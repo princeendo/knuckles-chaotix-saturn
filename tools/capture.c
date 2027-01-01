@@ -61,16 +61,31 @@ static void dump(FILE *f, unsigned tag) {
 /* draw.csv has one row per 32X picture. COUNT=pc also counts one writing SH-2 instruction, such as one run once per polygon. */
 static FILE *draw;
 static unsigned count_pc, counted, spans, filled, cleared, direct, fill, page = 2;
+/* POLYGONS=1 writes the special stage's polygons to polygons.csv, clipped, in drawing order: frame, colour, then x and y of each corner.
+   SDRAM 6004654 stores the first corner and 600465E the others and the first again, the first fill after that has the colour. */
+static FILE *polygons;
+static unsigned corner[64], corners;
+static void polygon(unsigned pc, unsigned reg, unsigned d) {
+    if (pc == 0x6004654) corners = 0;
+    if ((pc == 0x6004654 || pc == 0x600465e) && corners < 64) corner[corners++] = d;
+    if (reg != 0x4108 || !corners) return;
+    fprintf(polygons,"%u,%u",frame,d & 255);
+    for (unsigned i=0; i+1<corners; i++) fprintf(polygons,",%d,%d",(short)(corner[i]>>16),(short)corner[i]);
+    fprintf(polygons,"\n");
+    corners = 0;
+}
 static void drawn(int cpu, unsigned pc, unsigned a, unsigned d, int size) {
     unsigned reg = a & 0x1fffffff;
     if (cpu == 0 ? a == 0xa1518a || a == 0xa1518b : reg == 0x410a || reg == 0x410b) {
         if ((a & 1) == (size == 2) || (d & 1) == page) return;
         page = d & 1;
+        if (polygons) fprintf(polygons,"%u,shown\n",frame);
         fprintf(draw,"%u,%u,%u,%u,%u,%u\n",frame,counted,spans,filled,cleared,direct);
         counted = spans = filled = cleared = direct = 0;
     }
     if (cpu != 1) return;
     if (count_pc && pc == count_pc) counted++;
+    if (polygons) polygon(pc,reg,d);
     if (reg == 0x4104) fill = 2*((d & 255)+1);
     else if (reg == 0x4108) { if (d & 0xffff) spans++, filled += fill; else cleared += fill; }
     else if (reg >= 0x4000000 && reg < 0x4040000) direct += size;
@@ -192,6 +207,7 @@ int main(int argc, char **argv) {
         draw = fopen("draw.csv","w");
         if (!draw) return 4;
         fprintf(draw,"frame,counted,spans,filled,cleared,direct\n");
+        if (getenv("POLYGONS")) polygons = fopen("polygons.csv","w");
         if (getenv("COUNT")) count_pc = strtoul(getenv("COUNT"),NULL,16);
         *hook = trace;
         /* Bits 0 to 4 hide plane A, plane B, low sprites, high sprites and the 32X. */

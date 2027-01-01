@@ -54,7 +54,17 @@ HIDE=0f sh tools/trace.sh ju tests/route.txt h-route-0f             # 32X layer 
 | Filled spans | 2,920 | 4,133 |
 | Pixels written, as screens of 320x224 | 1.18 | 1.46 |
 
-The original draws one picture every two frames, 30 per second. The benchmark row of 168 quads covering the screen twice is therefore a worst case, and it fits in one frame. Drawing this stage with VDP1 is realistic in the two frames the original takes. Polygons with more than four corners need splitting. Their number was not counted.
+The original draws one picture every two frames, 30 per second. The benchmark row of 168 quads covering the screen twice is therefore a worst case, and it fits in one frame. Drawing this stage with VDP1 is realistic in the two frames the original takes. Polygons with more than four corners need splitting: 8% have five, 1% six or seven, 90% three or four, over 780 pictures.
+
+**Drawn on Saturn.** `POLYGONS=1` makes the trace write each clipped polygon with its colour (polygons.csv). `tools/special.py` turns them into VDP1 commands and draws them on the disc of `make scene`:
+
+| Picture at frame | Polygons | VDP1 commands | Chevoz NTSC us | Mednafen NTSC | Mednafen PAL | Dots that differ |
+|---|---:|---:|---:|---:|---:|---:|
+| 700 | 126 | 140 | 13,014 | 12,044 | 12,128 | 7,891 |
+| 1100 | 137 | 149 | 11,975 | 11,045 | 11,122 | 6,271 |
+| 1500 | 78 | 84 | 18,203 | 17,526 | 17,649 | 7,208 |
+
+149 commands are the most of any picture in the recording. Of the dots that differ, 3,000 to 5,000 are players, spheres and score, which are not in the test, and the rest are edges, one dot wide. So drawing takes up to 55% of the time of a picture at the original's 30 pictures a second. Time on a console is not measured.
 
 ## Real stage frames
 
@@ -91,4 +101,4 @@ VDP1 has 524,288 bytes, so everything seen in any one stretch fits at once. The 
 - Emulator timing is not hardware timing. The two emulators disagree by four times on the CPU copy to VDP2, so do not budget from that row. VDP1 on hardware can be slower on turned sprites, which overdraw.
 - PAL was measured in Mednafen only. Headless Chevoz 0.1.0 ran the PAL disc as NTSC under every name and area code tried.
 - The SH-2 sprite loops are plain C and can be tuned, but not by the ten times needed to compete.
-- The special stage has not been drawn on Saturn. Its column scroll needs one more VDP2 read per plane.
+- Of the special stage only the polygons of three pictures of course 0 were drawn on Saturn. Its column scroll needs one more VDP2 read per plane.

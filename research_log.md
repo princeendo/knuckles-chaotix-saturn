@@ -534,3 +534,9 @@ Found and open: zone 3's fight stops drawing after some time, at a display list 
 Chevoz NTSC equal with nothing unknown: zone 0 for 1,500 passes, zones 1 and 2 (goal 1504,1088) for 1,700, zone 3 for 2,300 (before the slots were widened also 5,000). Mednafen NTSC: zones 1 and 2 for 1,700 passes equal. `tools/play.py 1200 1` passes whole in both emulators, NTSC and PAL, no late field. This includes the round opening's change only as far as it builds: no act ends within 1,200 passes, and its picture was seen in Chevoz only.
 
 Next by the owner's question: X1, the drawing test for the 3D special stage.
+
+**X1, the special stage's polygons on Saturn, 2027-01-01:** `tools/capture.c` has a new option, `POLYGONS=1`, that writes the clipped polygons. SDRAM 0x6004654 stores a polygon's first corner, 0x600465E the others, and the fill that follows has the colour. `tools/special.py 700 1100 1500` draws three pictures of course 0 with VDP1 and passes in Chevoz NTSC and Mednafen NTSC and PAL. Longest: 18.2 ms of 33 ms. Table in docs/composition.md. The tool takes the recorded list that explains the original's picture best, since a list is on screen some frames after it is made. Taking the newest one gave 25,658 differing dots at first.
+
+Two facts for X2. The special stage's 3D program is SH-2 code in SDRAM 0x6000000 to 0x6007FFF, loaded for this stage, and the Saturn has the same kind of processor at 28.6 MHz, against 23 MHz in the 32X. So its arithmetic could run nearly as it is, with the routine that fills shapes replaced by VDP1 commands. Not tried.
+
+Open: how long the arithmetic takes, the line walls of courses 6 and up, column scroll, and a console.
