@@ -16,6 +16,6 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 
 1. [x] Program on the host, equal to the original: `tools/sh2.c`, `tools/tunnel.py`.
 2. [x] Prepared memory for a course with the number routine moved to 0x6002300, `tools/course.py`, checked on the host: same polygons, nothing below 0x6001000.
-3. [x] Saturn test program `saturn/special`: runs it with recorded buttons, compares memory and polygons with the host, and times it: `tools/tunnel.py --saturn`. Polygons are VDP1 commands already, sprites are only counted.
-4. [ ] Polygons and sprites with VDP1, then the planes behind with column scroll.
+3. [x] Saturn test program `saturn/special`: runs it with recorded buttons, compares memory and polygons with the host, and times it: `tools/tunnel.py --saturn`. 
+4. [ ] Polygons and sprites with VDP1 (done), then the planes behind with column scroll.
 5. [ ] Pads, sounds, all courses, line walls, two players, and the way in and out of the game.

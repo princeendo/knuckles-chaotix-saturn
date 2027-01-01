@@ -4,7 +4,8 @@
    place of the frame, and the instructions each picture took on stderr. SAVE=file: SDRAM at the end, SHOW=file: the last picture.
    START=file: SDRAM and the 256 colours before the first picture, then stop. LOAD=file: begin there instead, with SDRAM below 1000 and the cartridge out of bounds.
    The vertical blank's interrupt (6001280) runs when the program waits for it at 6001234.
-   ALL=1: also the polygons that never use the fill register, which the recordings leave out because they are too narrow for it.
+   ALL=1: also the polygons that never use the fill register, which the recordings leave out because they are too narrow for it,
+   and the sprites: address, x, y, flags, width and height divisors (256 is full size).
    shortcut: instructions are counted, not clocks, so a picture always takes two fields */
 #include <stdint.h>
 #include <stdio.h>
@@ -45,7 +46,7 @@ static u32 rd(u32 a, int n)
     a &= 0x1fffffff;
     if (a == 0x410a || a == 0x410b) { blank ^= n != 1 || a == 0x410a; return n == 1 && a == 0x410b ? shown : n == 1 ? blank << 7 : blank << 15 | shown; }
     if (a == 0x4020 && n == 1) return io[0x20] = 0;         /* a sound for the 68000, which clears it when it has played it */
-    if (a == 0x4005) return 0;                              /* line counter: set to 2, and waited for before each polygon */
+    if (a == 0x4005) return 0;                              /* the second processor clears the picture when it reads 2 here, then writes 0 */
     if (a >= 0x4022 && a < 0x4026) { u32 v = pads; if (n == 4) return v; v = a & 2 && a < 0x4024 ? v >> 16 : v; return n == 2 ? v & 0xffff : a & 1 ? v & 255 : v >> 8 & 255; }
     if (a >= 0x4000 && a < 0x4200) { p = io + (a - 0x4000); return n == 1 ? *p : n == 2 ? get16(p) : get16(p) << 16 | get16(p+2); }
     die("read",a); return 0;
@@ -83,6 +84,7 @@ static void wr(u32 a, u32 v, int n)
         }
     }
     if (n == 1) *p = v; else if (n == 2) put16(p,v); else put16(p,v >> 16), put16(p+2,v);
+    if (b == 0x4005 && v == 2) memset(frame[!shown] + 0x200,0,224*512);
     if (b == 0x4108) {
         u32 at = get16(io+0x106);
         for (int i=io[0x105]; i>=0; i--) { put16(frame[!shown] + 2*at,v); at = (at & 0xff00) | (at + 1 & 0xff); }
@@ -281,6 +283,7 @@ int main(int argc, char **argv)
     }
     while ((pc != pr || pr != 0xdead0000) && !(guard && pc == 0x6001164)) {       /* 6001164: the course is over */
         if (all && pc == 0x600467a) polygon(r[13]);
+        if (all && (pc == 0x6001380 || pc == 0x6001f18)) printf("%u,sprite,%x,%d,%d,%u,%u,%u\n",picture,r[4],(int16_t)r[1],(int16_t)r[2],r[3],pc == 0x6001380 ? 256 : r[5],pc == 0x6001380 ? 256 : r[6]);
         if (pc == 0x6004b10) {
             if (getenv("START")) { f = fopen(getenv("START"),"wb"); fwrite(sdram,sizeof sdram,1,f); fwrite(io+0x200,0x200,1,f); return fclose(f); }
             if (picture) fprintf(stderr,"%u %llu\n",picture,done-before);

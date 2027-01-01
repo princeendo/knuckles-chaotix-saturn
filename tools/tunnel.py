@@ -14,7 +14,7 @@ from pathlib import Path
 from course import prepare
 
 ROOT, FIRST = Path(__file__).resolve().parents[1], 436          # the frame whose buttons the first picture uses
-FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other'.split()
+FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other unpacked'.split()
 
 
 def pictures(text):
@@ -41,14 +41,26 @@ def main():
     return bad | ('--saturn' in sys.argv and saturn(run, count))
 
 
+def picture(run, colours):
+    """The last picture against the one that the original's own drawing left on the host. Dots that are 0 there show the planes behind."""
+    from scene import png
+    frame, ours = (run/'end.frame').read_bytes(), png(run/'saturn.png')
+    rgb = [tuple((c >> s & 31) for s in (0, 5, 10)) for c in struct.unpack('>256H', colours)]
+    theirs = lambda x, y: frame[0x200 + 512 * y + x]
+    drawn = [(x, y) for y in range(4, 220) for x in range(16, 304) if theirs(x, y)]
+    bad = [(x, y) for x, y in drawn if tuple(c >> 3 for c in ours[y][x]) != rgb[theirs(x, y)]]
+    far = [(x, y) for x, y in bad if tuple(c >> 3 for c in ours[y][x]) not in {rgb[theirs(u, v)] for u in range(x - 1, x + 2) for v in range(y - 1, y + 2)}]
+    print(f'last picture: {len(bad)} of {len(drawn)} dots differ, {len(far)} of them from every neighbour too')
+
+
 def saturn(run, count):
     from disc import build, chevoz, mednafen
     from pack import pack
     end, course = run/'end.bin', (run/'course.bin').read_bytes()
-    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '3', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), ALL='1'))
+    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '3', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), SHOW=str(run/'end.frame'), ALL='1'))
     polygons = lines = 0
     for line in p.stdout.splitlines():
-        if line.endswith('shown'): continue
+        if 's' in line: continue
         _, colour, *c = map(int, line.split(','))
         lines += 1
         polygons = polygons * 31 + colour
@@ -66,7 +78,8 @@ def saturn(run, count):
         r = dict(zip(FIELDS, struct.unpack_from(f'>{len(FIELDS)}I', raw)))
         wrong = [f'{k} {r[k]:x} not {v:x}' for k, v in want.items() if r[k] != v]
         bad |= bool(wrong)
-        print(f"{run_it} {region}: {wrong or 'memory and polygons equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}")
+        if run_it == 'chevoz': picture(run, course[0x40000:])
+        print(f"{run_it} {region}: {wrong or 'memory and polygons equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}, pictures unpacked {r['unpacked']}")
     return bad
 
 
