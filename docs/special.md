@@ -5,7 +5,7 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 ## Facts
 
 - Program: cartridge 0x77800, 0x9000 bytes, to 0x6000000. Mode 8 starts at 0x6001110 and calls 0x6004B10 once for each picture. That call changes only memory up to 0x603FFFF.
-- Once the first picture begins it reads 0x80000 to 0x800FF of the cartridge and nothing else there, courses 0, 2, 5 and 7 alike. What the start has loaded and unpacked can therefore be made on the host for each course and kept on the disc.
+- Once the first picture begins it reads 0x80000 to 0x800FF of the cartridge and nothing else there, courses 0, 2, 5 and 7 alike. What the start has loaded and unpacked can therefore be made on the host for each course and kept on the disc, with those 256 bytes at 0x6002600.
 - Memory: addresses can stay as they are if the Saturn's own program lies above 0x6040000. Below 0x6001000, which belongs to the Saturn's system, a picture uses only a routine for numbers at 0x60004E8 to 0x60006FF. 0x6002300 to 0x60035FF belongs to other modes and is free for it.
 - Hardware, by constants from 0x6001000 on: 0x4005 (waits for 0), 0x410A and 0x410B (waits), 0x4020 (sounds to the 68000), 0x4022 (buttons), the picture at 0x24000000 and the colours at 0x4200. The divider is the Saturn's own.
 - The program waits for two vertical blanks at 0x6001230. Their handler is 0x6001280.
@@ -16,6 +16,6 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 
 1. [x] Program on the host, equal to the original: `tools/sh2.c`, `tools/tunnel.py`.
 2. [x] Prepared memory for a course with the number routine moved to 0x6002300, `tools/course.py`, checked on the host: same polygons, nothing below 0x6001000.
-3. [ ] Saturn test program: run it with recorded buttons, compare memory with the host, time it.
+3. [x] Saturn test program `saturn/special`: runs it with recorded buttons, compares memory and polygons with the host, and times it: `tools/tunnel.py --saturn`. Polygons are VDP1 commands already, sprites are only counted.
 4. [ ] Polygons and sprites with VDP1, then the planes behind with column scroll.
 5. [ ] Pads, sounds, all courses, line walls, two players, and the way in and out of the game.

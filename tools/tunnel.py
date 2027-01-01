@@ -1,15 +1,20 @@
 """Check tools/sh2.c, the special stage's 3D program on the host, against a recording of the original. Needs
 POLYGONS=1 MODE=885850 sh tools/trace.sh ju tests/special.txt x2 1900
 The recording's messages with the buttons go in, and every picture's polygons must come out in the same order with the same corners. Then again from the memory
-that tools/course.py prepares for the Saturn, with the system's area out of bounds."""
+that tools/course.py prepares for the Saturn, with the system's area out of bounds.
+--saturn: also saturn/special with that memory and the same buttons, in Chevoz and Mednafen. Needs JANUS_ROOT. Memory after the last picture and
+the polygons must be the host's."""
 import os
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 from course import prepare
 
 ROOT, FIRST = Path(__file__).resolve().parents[1], 436          # the frame whose buttons the first picture uses
+FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other'.split()
 
 
 def pictures(text):
@@ -32,7 +37,37 @@ def main():
     subprocess.run(['cc', '-O2', '-w', 'tools/sh2.c', '-o', 'build/sh2'], cwd=ROOT, check=True)
     prepare('local/ju.32x', 0, 3, run/'course.bin')
     theirs = pictures((run/'polygons.csv').read_text())
-    return compare('original', theirs, run, count, {}) | compare('prepared', theirs, run, count, {'LOAD': str(run/'course.bin')})
+    bad = compare('original', theirs, run, count, {}) | compare('prepared', theirs, run, count, {'LOAD': str(run/'course.bin')})
+    return bad | ('--saturn' in sys.argv and saturn(run, count))
+
+
+def saturn(run, count):
+    from disc import build, chevoz, mednafen
+    from pack import pack
+    end, course = run/'end.bin', (run/'course.bin').read_bytes()
+    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '3', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), ALL='1'))
+    polygons = lines = 0
+    for line in p.stdout.splitlines():
+        if line.endswith('shown'): continue
+        _, colour, *c = map(int, line.split(','))
+        lines += 1
+        polygons = polygons * 31 + colour
+        for x, y in zip(c[::2], c[1::2]): polygons = polygons * 31 + ((x & 0xFFFF) << 16 | y & 0xFFFF)
+    m = end.read_bytes()
+    want = {'done': 1, 'status': 0, 'pictures': count, 'memory': zlib.crc32(m[0x8000:0x3A900], zlib.crc32(m[0x3800:0x3900])), 'polygons': polygons & 0xFFFFFFFF, 'count': lines, 'lost': 0, 'other': 0}
+    media = ROOT/'build/special'
+    media.mkdir(exist_ok=True)
+    pads = [int(line, 16) for line in (run/'pads.txt').read_text().split()]
+    (media/'SPECIAL.PAK').write_bytes(pack([('PADS', struct.pack(f'>{count + 1}I', count, *pads)), ('COLR', course[0x40000:]), ('COUR', course[0x1000:0x40000])], 512 * 1024))
+    bad = False
+    for region, run_it in (('ntsc', 'chevoz'), ('ntsc', 'mednafen'), ('pal', 'mednafen')):
+        d = build('special', region, MEDIA=media)
+        raw = chevoz(d, 'special', count * 3 + 1500, '--png', run/'saturn.png') if run_it == 'chevoz' else mednafen(d, 'special', region, f'>{len(FIELDS)}I', count // 12 + 35)
+        r = dict(zip(FIELDS, struct.unpack_from(f'>{len(FIELDS)}I', raw)))
+        wrong = [f'{k} {r[k]:x} not {v:x}' for k, v in want.items() if r[k] != v]
+        bad |= bool(wrong)
+        print(f"{run_it} {region}: {wrong or 'memory and polygons equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}")
+    return bad
 
 
 def compare(name, theirs, run, count, options):

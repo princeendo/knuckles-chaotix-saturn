@@ -2,19 +2,26 @@
    Usage: sh2 ROM pads.txt course character pictures > polygons.csv
    pads.txt: a hex word pair (the 68000's message at A15122) for each picture. Output as POLYGONS=1 of tools/trace.sh, the picture's number in
    place of the frame, and the instructions each picture took on stderr. SAVE=file: SDRAM at the end, SHOW=file: the last picture.
-   START=file: SDRAM before the first picture, then stop. LOAD=file: begin there instead, with SDRAM below 1000 out of bounds.
+   START=file: SDRAM and the 256 colours before the first picture, then stop. LOAD=file: begin there instead, with SDRAM below 1000 and the cartridge out of bounds.
    The vertical blank's interrupt (6001280) runs when the program waits for it at 6001234.
+   ALL=1: also the polygons that never use the fill register, which the recordings leave out because they are too narrow for it.
    shortcut: instructions are counted, not clocks, so a picture always takes two fields */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t s32;
-static u8 sdram[1 << 18], *rom, frame[2][1 << 17], io[0x200];
+static u8 sdram[1 << 18], *rom, frame[2][1 << 17], io[0x400];
 static u32 r[16], pc, pr, gbr, vbr, mach, macl, t, q, m, s, imask, dv[8];
 static unsigned long long done;
-static long rom_size; static int guard, shown, blank, corners; static u32 corner[64], picture, pads;
+static long rom_size; static int all, guard, shown, blank, corners; static u32 corner[64], picture, pads;
 
+static void polygon(u32 colour)
+{
+    printf("%u,%u",picture,colour & 255);
+    for (int i=0; i+1<corners; i++) printf(",%d,%d",(int16_t)(corner[i] >> 16),(int16_t)corner[i]);
+    puts(""); corners = 0;
+}
 static void die(const char *why, u32 a) { fprintf(stderr,"%s %08x at %08x after %llu\n",why,a,pc,done); exit(2); }
 static u32 get16(const u8 *p) { return p[0] << 8 | p[1]; }
 static void put16(u8 *p, u32 v) { p[0] = v >> 8; p[1] = v; }
@@ -23,6 +30,7 @@ static u8 *plain(u32 a, int write)
     u32 b = a & 0x1fffffff;
     if (b >> 24 == 6 && (b & 0x3ffff) < guard) die("system area",a);
     if (b >> 24 == 6) return sdram + (b & 0x3ffff);
+    if (b >> 24 == 2 && guard) die("cartridge",a);
     if (b >> 24 == 2 && !write && (b & 0x3fffff) < rom_size) return rom + (b & 0x3fffff);
     if (b >> 24 == 4) return frame[!shown] + (b & 0x1ffff);
     return 0;
@@ -68,7 +76,6 @@ static void wr(u32 a, u32 v, int n)
     u8 *p = plain(a,1);
     if (!p) {
         if (b < 0x4000 || b >= 0x4400) die("write",a);
-        if (b >= 0x4200) return;                            /* colours */
         p = io + (b - 0x4000);
         if (b == 0x410a || b == 0x410b) {
             if ((int)(v & 1) != shown) { shown = v & 1; printf("%u,shown\n",picture); }
@@ -80,7 +87,7 @@ static void wr(u32 a, u32 v, int n)
         u32 at = get16(io+0x106);
         for (int i=io[0x105]; i>=0; i--) { put16(frame[!shown] + 2*at,v); at = (at & 0xff00) | (at + 1 & 0xff); }
         put16(io+0x106,at);
-        if (corners) { printf("%u,%u",picture,v & 255); for (int i=0; i+1<corners; i++) printf(",%d,%d",(int16_t)(corner[i] >> 16),(int16_t)corner[i]); puts(""); corners = 0; }
+        if (corners && !all) polygon(v);
     }
 }
 
@@ -264,6 +271,7 @@ int main(int argc, char **argv)
     FILE *f = fopen(argv[1],"rb"), *in = fopen(argv[2],"r"); if (!f || !in) return 2;
     fseek(f,0,SEEK_END); rom_size = ftell(f); rewind(f); rom = malloc(rom_size); if (fread(rom,1,rom_size,f) != rom_size) return 2;
     memcpy(sdram,rom+0x77800,0x9000);
+    all = getenv("ALL") != 0;
     unsigned last = atoi(argv[5]); unsigned long long before = 0;
     for (int i=0; i<2; i++) { put16(frame[i]+0x1f0,atoi(argv[3])); put16(frame[i]+0x1f2,atoi(argv[4])); }
     r[15] = 0x6040000 - 64; pr = 0xdead0000; pc = 0x6001110;
@@ -272,8 +280,9 @@ int main(int argc, char **argv)
         fclose(f); guard = 0x1000; pc = 0x6001152; r[15] -= 4;
     }
     while ((pc != pr || pr != 0xdead0000) && !(guard && pc == 0x6001164)) {       /* 6001164: the course is over */
+        if (all && pc == 0x600467a) polygon(r[13]);
         if (pc == 0x6004b10) {
-            if (getenv("START")) { f = fopen(getenv("START"),"wb"); fwrite(sdram,sizeof sdram,1,f); return fclose(f); }
+            if (getenv("START")) { f = fopen(getenv("START"),"wb"); fwrite(sdram,sizeof sdram,1,f); fwrite(io+0x200,0x200,1,f); return fclose(f); }
             if (picture) fprintf(stderr,"%u %llu\n",picture,done-before);
             if (picture++ == last) break;
             if (fscanf(in,"%x",&pads) != 1) pads = 0;
