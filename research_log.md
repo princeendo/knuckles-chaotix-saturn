@@ -517,3 +517,14 @@ Chevoz NTSC: six boss scenes of 1,700 passes, acts 0-2, 1-2, 4-2 and 4-3 equal w
 `tools/play.py 9000 1` on this version passes whole: Chevoz NTSC, Mednafen NTSC and PAL equal, late fields 33, 5 and 4, song 03 0.954, live pads pass.
 
 Storage, asked for by the owner: `build/` went from 28 to 10 GB. One-off probes and the recordings that `tools/mame.py` and `tools/starts.py` make were deleted. The recordings of `make tours` are packed with the file system's own compression, and all 37 are still exact when read.
+
+**The round opening had the wrong colours at every end of an act, 2027-01-01 (E8):** Boss fights were played to their end for the first time. Host runs with made-up buttons end the fights of zones 0, 1 and 2. That an end comes does not show that the boss was beaten. Zones 3 and 4 do not end within 12,000 passes with eight seeds.
+
+- Before each opening the game sends the 32X message 7 with `51BC`: unpack group 51 (hex) again with its colours from 187 on. The Saturn ignored it and drew the colours 1 to 31. The entry of 2026-12-30 (E3) was wrong to call the opening checked. It was compared with `end-01`, a recording into which memory was written after the message, so it shows the wrong colours too. Five boss recordings show the purple ones. A new recording of zone 2's end has every dot of the picture 187 higher than in the cartridge, and nothing else moved.
+- The message is the same in all nine acts tried, so `layer.c` adds 187. Other uses of the message (two more places in the code) are not looked at.
+- What the list draws after the opening stays in front of it: score and players. Saturn sprites have a level above the layer for that.
+- The picture was also cut in two by the rule for large pictures and came out as two quarters. It stays whole now.
+
+Chevoz NTSC: zone 2's end at 2,060, 2,080 and 2,140 passes, zone 1's at 2,380, act 0-1 to its end (5,660 passes), acts 0-2, 1-2, 4-2 and 3-1 for 1,500: all equal to the host, no picture missing, late fields as before. By eye the ends look like the original's. Mednafen not run on this version.
+
+Found and open: zone 3's fight stops drawing after some time, at a display list command that is not known yet (seed 2, 5,000 passes).

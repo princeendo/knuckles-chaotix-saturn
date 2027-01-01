@@ -69,7 +69,8 @@ def placed(m, wanted, moved):
         ranks = [{front(p + half) for p in used if p + half < 256} or {1} for half in (0, 128)]
         if len(ranks[0]) > 1: print(f'picture {group} {n} has both priorities')
         wide, loaded = w + 7 & ~7, group < 16 or m.long(0x6003614 + 4 * group) >> 24 == 2 or (group, n) in moved
-        cut = h // 2 if loaded and wide * h > HUGE else h          # the lower half becomes number + 128, bit 3 tells
+        cut = h // 2 if loaded and wide * h > HUGE and group != 81 else h      # not the round closing picture, saturn/engine/layer.c reads it whole
+        # the lower half becomes number + 128, bit 3 tells
         for k, (top, end) in enumerate(((0, cut), (cut, h))[:1 + (cut < h)]):
             assert not k or (n < 128 and (group, n + 128) not in wanted and wide * (end - top) <= HUGE)
             at = textures[loaded].add(b''.join(pixels[i * w:i * w + w].ljust(wide, b'\0') for i in range(top, end)))

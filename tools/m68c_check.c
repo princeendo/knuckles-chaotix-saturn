@@ -26,10 +26,11 @@ static u8 groups[256];                                      /* pictures the list
 static void list_end(void) {
     for (u32 p=0; p<list_size && list[p];) {
         int c = list[p];
-        static const u8 size[32] = {[1]=12,[9]=10,[21]=4,[6]=6,[10]=4,[11]=4,[12]=14,[13]=8,[14]=8,[16]=24,[17]=10,[23]=12,[25]=2,[26]=4};
+        static const u8 size[32] = {[1]=12,[7]=10,[9]=10,[21]=4,[6]=6,[10]=4,[11]=4,[12]=14,[13]=8,[14]=8,[16]=24,[17]=10,[23]=12,[25]=2,[26]=4};
         if (c == 1 || c == 23 || c == 13 || c == 14 || c == 16) groups[list[p+1]] |= game_ram[0xdff3] == 7 ? 2 : 1;
         if (!other[c]++ && getenv("LISTS")) { printf("list command %d:",c); for (int i=0; i<28; i++) printf(" %02x",list[p+i]); puts(""); }
         if (c == 25) groups[81] |= 3;                       /* the round opening, which goes on into the World Entrance */
+        if (c == 19) { for (p++; p<list_size && list[p]!=0xff; p+=2) groups[list[p]] |= game_ram[0xdff3] == 7 ? 2 : 1; p += 2-(p&1); continue; }
         if (c != 15 && (c > 26 || !size[c])) break;
         if (c == 26) for (int i=1; i<4; i++) icons[i-1] |= list[p+i];
         p += c == 15 ? 2+4*list[p+1] : c == 10 ? 4+4*list[p+3] : c == 11 ? 4+6*list[p+3] : c == 17 && list[p+1] ? 8 : size[c];

@@ -156,7 +156,7 @@ void picture_start(const struct layout *l, const struct art *a, const u8 *stay, 
     /* Names in B0, cells in A0, as measured in saturn/scene. The layer has both in A1. */
     const vdp2_vram_cycp_t reads = {.pt = {{.raw = 0xFFFF45FF}, {.raw = 0x2FFF66FF}, {.raw = 0x01FFFFFF}, {.raw = 0xFFFFFFFF}}};
     vdp2_vram_cycp_set(&reads);
-    for (int i = 0; i < 4; i++) vdp2_sprite_priority_set(i, i + 1);
+    for (int i = 0; i < 4; i++) vdp2_sprite_priority_set(i, i < 3 ? i + 1 : 6);     /* 6: drawn after the round opening, which is 5 */
     vdp2_regs_get()->spctl = 0;             /* type 0: two priority bits, 11 colour bits */
     vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1 | VDP2_SCRN_DISPTP_NBG2);
     vdp2_sync();
@@ -225,6 +225,8 @@ static u32 place(const struct art *a)
     return at;
 }
 
+static int level;       /* of what is drawn before the planes: 2, and 3 after the round opening in the list, which it does not cover */
+
 static void put(u16 control, u16 mode, u16 color, u32 texture, u16 size, int x, int y, int x2, int y2)
 {
     if (command >= limit) return;
@@ -285,7 +287,7 @@ static void crumble(void)
     layer_scatter(&p, up ? kept.gone : p.high - 1 - kept.gone, 1, kept.x, kept.y, kept.flags, 1);
     int left = p.high - ++kept.gone;
     u32 at = left ? place(a) : 0;
-    if (at) put((kept.flags & 3) << 4, kept.flags & 4 ? 0x98 : 0xA0, 3 << 14 | 0x100 | (kept.flags & 4) << 5, at + (up ? kept.gone * p.wide : 0),
+    if (at) put((kept.flags & 3) << 4, kept.flags & 4 ? 0x98 : 0xA0, level << 14 | 0x100 | (kept.flags & 4) << 5, at + (up ? kept.gone * p.wide : 0),
         (a->size & 0xFF00) | left, kept.x + (kept.flags & 1 ? -p.x - p.wide : p.x), kept.y + (up ? -p.y - p.high : p.y), 0, 0);
     if (!left) kept.art = 0;
 }
@@ -310,7 +312,7 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
     if (flags & 1) x -= full - dw;                      /* the padding is on the right */
     u32 at = place(a);
     if (!at) return;
-    put((dw != a->width || dh != high) | (flags & 3) << 4, half ? 0x98 : 0xA0, (front ? 3 : 0) << 14 | 0x100 | half << 7,     /* half: 7 bits of the dot and one of the command */
+    put((dw != a->width || dh != high) | (flags & 3) << 4, half ? 0x98 : 0xA0, (front ? level : 0) << 14 | 0x100 | half << 7,     /* half: 7 bits of the dot and one of the command */
          at, a->size, x, y, x + full - 1, y + dh - 1);
 }
 
@@ -390,7 +392,7 @@ static void turned(int front, const u8 *p)
         c[6 + 2 * i] = ((((m[0][0] * x + m[0][1] * y) >> 8) + w[4]) * (65536 / z) >> 8) + 160;
         c[7 + 2 * i] = ((((m[1][0] * x + m[1][1] * y) >> 8) + w[5]) * (65536 / z) >> 8) + 112;
     }
-    c[0] = 4; c[2] = 0xC0; c[3] = (front ? 3 : 0) << 14 | 0x100 | p[2];
+    c[0] = 4; c[2] = 0xC0; c[3] = (front ? level : 0) << 14 | 0x100 | p[2];
     command += 16;
 }
 
@@ -437,7 +439,7 @@ static void waved(int front, const u8 *p)
         }
         volatile u32 *to = (volatile u32 *)(COMMANDS + (at >> 1));
         for (int i = 0; i < wide / 4; i++) to[i] = line[i];
-        put(1, 0xA0, (front ? 3 : 0) << 14 | 0x100, at, wide / 8 << 8 | 1, first, top, first + wide - 1, top + high - 1);
+        put(1, 0xA0, (front ? level : 0) << 14 | 0x100, at, wide / 8 << 8 | 1, first, top, first + wide - 1, top + high - 1);
     }
 }
 
@@ -469,7 +471,7 @@ static void rows_front(void)
     for (int i = 0; i < 62 && rows[i]; i += 2) {
         u32 k = rows[i + 1] & 255;
         if (((const u16 *)game_colours)[k] >> 15 != layout->invert && command < limit) {
-            command[0] = 4; command[2] = 0xC0; command[3] = 3 << 14 | 0x100 | k;
+            command[0] = 4; command[2] = 0xC0; command[3] = 2 << 14 | 0x100 | k;
             command[6] = command[12] = 0; command[8] = command[10] = 319;
             command[7] = command[9] = y; command[11] = command[13] = y + rows[i] - 1;
             command += 16;
@@ -512,7 +514,7 @@ static void mars_list(int front)
         case 9:                                             /* a line */
             if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
                 volatile uint16_t *c = command;
-                c[0] = 6; c[2] = 0xC0; c[3] = (front ? 3 : 0) << 14 | 0x100 | p[1];
+                c[0] = 6; c[2] = 0xC0; c[3] = (front ? level : 0) << 14 | 0x100 | p[1];
                 for (int i = 0; i < 4; i++) c[6 + i] = w[1 + i];
                 command += 16;
             }
@@ -537,7 +539,7 @@ static void mars_list(int front)
         case 10:                                            /* a filled shape with three or four corners */
             if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
                 volatile uint16_t *c = command;
-                c[0] = 4; c[2] = 0xC0; c[3] = (front ? 3 : 0) << 14 | 0x100 | p[1];
+                c[0] = 4; c[2] = 0xC0; c[3] = (front ? level : 0) << 14 | 0x100 | p[1];
                 for (int i = 0; i < 4; i++) { int k = i < p[3] ? i : p[3] - 1; c[6 + 2 * i] = w[2 + 2 * k]; c[7 + 2 * i] = w[3 + 2 * k]; }
                 command += 16;
             }
@@ -545,7 +547,7 @@ static void mars_list(int front)
             break;
         case 17: score(front, p); p += p[1] ? 8 : 10; break;
         case 25:                                            /* the round opening at the end of a stage */
-            if (front && p[1]) { struct picture half = whole(find(81 << 8)), sign = whole(find(81 << 8 | 1)); layer_open(p[1], &half, &sign); }
+            if (front && p[1]) { struct picture half = whole(find(81 << 8)), sign = whole(find(81 << 8 | 1)); layer_open(p[1], &half, &sign); level = 3; }
             p += 2;
             break;
         case 26: icons(front, p + 1); p += 4; break;
@@ -559,6 +561,7 @@ static void mars_list(int front)
 void picture_sprites(void)
 {
     u32 start = 0x40 + building * HALF;
+    level = 2;
     command = COMMANDS + (start >> 1);
     limit = command + ((HALF - 0x60) >> 1);
     mars(0);

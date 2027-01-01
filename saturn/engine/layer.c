@@ -84,14 +84,15 @@ static void clear(void)
     opened = shown = 0;
 }
 
-static void stamp(const struct picture *b, int left, int flip, int y)      /* one line of a picture. flip: upside down and mirrored */
+static void stamp(const struct picture *b, int left, int flip, int y)      /* one line of a picture. flip: upside down and mirrored.
+   Before each opening the game has it unpacked with its colours from 187 on (message 7 with 51BC, the same at every end seen) */
 {
     int row = flip ? 111 - y - b->y : y - 112 - b->y;
     if (row < 0 || row >= b->high) return;
     const volatile u8 *p = b->texels + row * b->wide;
     for (int k = 0; k < b->width; k++) {
         int x = left + (flip ? -b->x - 1 - k : b->x + k), v = p[k];
-        if (v && x >= 0 && x < 320) LAYER[AT(x, y)] = v;
+        if (v && x >= 0 && x < 320) LAYER[AT(x, y)] = v + 187;
     }
 }
 
