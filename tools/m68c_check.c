@@ -42,6 +42,7 @@ void game_list(u32 a, u32 v) {
 }
 static u32 asked[256];
 void game_sound(int n) { if (getenv("SONGS") && n < 0x2a) printf("song %02x\n",n); asked[n & 255]++; }
+void video_mode(u32 reg, u32 v) { (void)reg; (void)v; }
 void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
 void missing(u32 a) { game_lost = a; game_lost_count++; for (int i=0; i<told; i++) if (tell[i] == a) return; if (told < 64) tell[told++] = a, printf("missing %x\n",a); }
 static u32 crc_more(u32 c, const u8 *p, u32 n) { c = ~c; while (n--) { c ^= *p++; for (int i=0; i<8; i++) c = c>>1 ^ (c&1 ? 0xedb88320u : 0); } return ~c; }

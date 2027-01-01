@@ -23,13 +23,18 @@ static void place(u32 high, u32 low)
     kind = code == 1 ? VIDEO_TILES : code == 3 ? VIDEO_COLOURS : code == 5 ? VIDEO_SCROLL : -1;
 }
 
+static __attribute__((noinline)) void control(u32 v)        /* apart, so that video_port() has no registers to save */
+{
+    if (half) { half = 0; place(first, v); }
+    else if ((v & 0xc000) == 0x8000) { if (v >> 8 == 0x8f) step = v & 0xff; else video_mode(v >> 8 & 31,v & 0xff); }
+    else { half = 1; first = v; }
+}
+
 void video_port(u32 a, u32 v, int size)
 {
-    if (size != 2) { missing(a); return; }
-    if (!(a & 4)) { put(v); return; }
-    if (half) { half = 0; place(first, v); }
-    else if ((v & 0xc000) == 0x8000) { if (v >> 8 == 0x8f) step = v & 0xff; }        /* the other registers never change in play, except scroll modes */
-    else { half = 1; first = v; }
+    if (size != 2) missing(a);
+    else if (a & 4) control(v);
+    else put(v);
 }
 
 static void copy(u32 from, u32 words)

@@ -31,9 +31,11 @@ static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
 static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
 
-static void pattern(int plane, u32 cell, u32 n)
+static u16 plane[2], line_mask;     /* where the two maps are, and the lines that have their own scroll value. The game changes both in play */
+
+static inline void pattern(int which, u32 cell, u32 n)
 {
-    volatile uint16_t *p = (volatile uint16_t *)MAP(plane) + 2 * cell;
+    volatile uint16_t *p = (volatile uint16_t *)MAP(which) + 2 * cell;
     p[0] = p[4096] = (n >> 12 & 1) << 15 | (n >> 11 & 1) << 14 | (n >> 15) << 13 | (n >> 13 & 3);       /* 64 by 32 cells, twice */
     p[1] = p[4097] = n & 0x7FF;
 }
@@ -41,8 +43,8 @@ static void pattern(int plane, u32 cell, u32 n)
 static void line(u32 word, u32 value)      /* a word of the game's scroll table: plane A and B in turn, the Saturn counts the other way */
 {
     volatile uint16_t *p = (volatile uint16_t *)LINES(word & 1);
-    u32 y = word >> 1, step = 256 - layout->line_mask;     /* one entry for each line, 8 lines or the whole picture */
-    if (y & ~layout->line_mask) return;
+    u32 y = word >> 1, step = 256 - line_mask;     /* one entry for each line, 8 lines or the whole picture */
+    if (y & ~line_mask) return;
     for (u32 end = y + step; y < end; y++) p[2 * y] = -value & 0x1FF;
 }
 
@@ -58,20 +60,47 @@ void video_put(int kind, u32 at, u32 value)
     else if (kind == VIDEO_SCROLL) scroll[at >> 1] = value;
     else {
         CELLS[at >> 1] = value;
-        for (int n = 0; n < 2; n++) if (at - layout->plane[n] < 0x1000) { pattern(n, (at - layout->plane[n]) >> 1, value); return; }
+        if (at - plane[1] < 0x1000) {
+            pattern(1, (at - plane[1]) >> 1, value);
+            if (plane[0] == plane[1]) pattern(0, (at - plane[0]) >> 1, value);
+            return;
+        }
+        if (at - plane[0] < 0x1000) { pattern(0, (at - plane[0]) >> 1, value); return; }
         COMMANDS[(TILES + at) >> 1] = value;
         if (at - layout->lines < 896) line((at - layout->lines) >> 1, value);
+    }
+}
+
+void video_mode(u32 reg, u32 v)
+{
+    static const u8 masks[] = {0, 0, 0xF8, 0xFF};
+    if (reg == 2 || reg == 4) {
+        int n = reg == 4;
+        u32 to = n ? (v & 7) << 13 : (v & 0x38) << 10;
+        if (to == plane[n]) return;
+        plane[n] = to;
+        for (u32 i = 0; i < 2048; i++) pattern(n, i, CELLS[(to >> 1) + i]);
+    } else if (reg == 11 && masks[v & 3] != line_mask) {
+        line_mask = masks[v & 3];
+        for (u32 i = 0; i < 448; i++) line(i, CELLS[(layout->lines >> 1) + i]);
     }
 }
 
 void video_copy(u32 at, const u8 *from, u32 words)
 {
     const uint16_t *p = (const uint16_t *)from, *end = p + words;
-    if (at + 2 * words > layout->plane[0] && at < layout->lines) {          /* may touch a map */
+    if (plane[0] != plane[1]) for (int n = 0; n < 2; n++) {           /* a row of a map */
+        u32 cell = at - plane[n];
+        if (cell + 2 * words > 0x1000 || cell >= 0x1000) continue;
+        volatile uint16_t *to = CELLS + (at >> 1);
+        for (cell >>= 1; p < end; cell++) { u32 v = *p++; *to++ = v; pattern(n, cell, v); }
+        return;
+    }
+    if (at + 2 * words > plane[0] && at < layout->lines) {          /* may touch a map */
         for (; p < end; at += 2) video_put(VIDEO_TILES, at, *p++);
         return;
     }
-    if (at == layout->lines && words <= 448 && layout->line_mask == 255) {     /* each pass: the short way */
+    if (at == layout->lines && words <= 448 && line_mask == 255) {     /* each pass: the short way */
         volatile uint16_t *to = CELLS + (at >> 1), *a = (volatile uint16_t *)LINES(0), *b = (volatile uint16_t *)LINES(1);
         for (; p < end; p += 2, to += 2, a += 2, b += 2) {
             u32 v = p[0], w = p[1];
@@ -118,6 +147,7 @@ void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u3
 
 void picture_start(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes, const u8 *loaded)
 {
+    plane[0] = l->plane[0]; plane[1] = l->plane[1]; line_mask = l->line_mask;
     picture_art(l, a, stay, bytes);
     pictures = loaded;
     screen(0);
@@ -429,19 +459,22 @@ static void window_begin(const int16_t *to)
     command += 16;
     window = command;
 }
-/* Rows of a colour that lies before the planes of the Genesis. The others are the back screen, see back(). */
+/* Rows of a colour that lies before the planes of the Genesis, 0 too: then empty dots hide them. The others are the back screen, see back().
+   shortcut: covers the 32X pictures that lie behind the planes too, draw them over it if a scene shows one */
 static void rows_front(void)
 {
+    static const u16 empty[] = {224, 0, 0};
+    const u16 *rows = sky[0] ? sky : empty;
     int y = 0;
-    for (int i = 0; i < 62 && sky[i]; i += 2) {
-        u32 k = sky[i + 1] & 255;
-        if (k && ((const u16 *)game_colours)[k] >> 15 != layout->invert && command < limit) {
+    for (int i = 0; i < 62 && rows[i]; i += 2) {
+        u32 k = rows[i + 1] & 255;
+        if (((const u16 *)game_colours)[k] >> 15 != layout->invert && command < limit) {
             command[0] = 4; command[2] = 0xC0; command[3] = 3 << 14 | 0x100 | k;
             command[6] = command[12] = 0; command[8] = command[10] = 319;
-            command[7] = command[9] = y; command[11] = command[13] = y + sky[i] - 1;
+            command[7] = command[9] = y; command[11] = command[13] = y + rows[i] - 1;
             command += 16;
         }
-        y += sky[i];
+        y += rows[i];
     }
 }
 

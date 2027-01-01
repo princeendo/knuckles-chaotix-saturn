@@ -505,3 +505,15 @@ Checked: all 37 recordings exact with video memory (67,354, 67,359, 67,354), and
 Boss scenes in Mednafen NTSC for the first time, 1,700 passes with seed 3, zones 0 to 4: all equal, no picture missing, late fields 1, 15, 0, 9 and 1, longest pass 24.2, 98.9, 15.4, 66.7 and 18.5 ms. Of zone 3's 44 late fields in Chevoz, 30 fall where the test moves the players across the stage at once. The original itself has about 60 passes of more than one frame in zone 2's recording. So late fields there are not followed up.
 
 Introductions beside the original's stills, by eye: zones 0, 3 and 4 alike. In zone 2 the original shows Robotnik's head in the monitor where a blue scene is seen here, not settled yet.
+
+**Two video registers and colour 0, 2027-01-01 (E8):** The monitor of zone 2's boss showed a blue scene instead of Robotnik's machine. The list and video memory were right. The game moves plane B to the map of plane A there (VDP register 4, `8406`) to hide what plane B is being prepared with. `video_port()` ignored all registers but the step, on the wrong claim that the others never change in play. Registers written in 12 runs of 6,000 passes: the map of plane B changes once in zone 2, and register 11 changes between `8b03` (scroll by line) and `8b00` (whole picture) in zones 1, 2, 4 and 5. Maps and scroll mode now follow the game. Before, both came from one recorded moment of the stage. Other registers are still ignored: display on and off, backdrop, shadow mode (`8c89`) and scrolling by columns (`8b04`, once in zone 1).
+
+The white ground in zone 1's introduction, open since 2026-12-31: empty 32X dots hide the planes when colour 0 itself lies in front. Now drawn, and purple as in the original.
+
+The first version made map-heavy passes 2.7 ms longer. Map rows now have their own loop, and the register code stands apart so that `video_port()` saves no registers. Chevoz, 1,500 passes, before and after: 0-2 longest 16.5 and 16.7 ms, late 1 and 1, 1-2 82.7 and 82.5, late 30 and 33, 4-2 20.2 and 20.2, late 7 and 9.
+
+Chevoz NTSC: six boss scenes of 1,700 passes, acts 0-2, 1-2, 4-2 and 4-3 equal with no picture missing. All 37 recordings exact on the host. Stills of zones 1 and 2 match the original's by eye.
+
+`tools/play.py 9000 1` on this version passes whole: Chevoz NTSC, Mednafen NTSC and PAL equal, late fields 33, 5 and 4, song 03 0.954, live pads pass.
+
+Storage, asked for by the owner: `build/` went from 28 to 10 GB. One-off probes and the recordings that `tools/mame.py` and `tools/starts.py` make were deleted. The recordings of `make tours` are packed with the file system's own compression, and all 37 are still exact when read.
