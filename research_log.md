@@ -540,3 +540,9 @@ Next by the owner's question: X1, the drawing test for the 3D special stage.
 Two facts for X2. The special stage's 3D program is SH-2 code in SDRAM 0x6000000 to 0x6007FFF, loaded for this stage, and the Saturn has the same kind of processor at 28.6 MHz, against 23 MHz in the 32X. So its arithmetic could run nearly as it is, with the routine that fills shapes replaced by VDP1 commands. Not tried.
 
 Open: how long the arithmetic takes, the line walls of courses 6 and up, column scroll, and a console.
+
+**X2 begun, the special stage's program on the host, 2027-01-01:** The special stage is one SH-2 program in the cartridge at 0x77800 (0x9000 bytes, copied to SDRAM 0x6000000 at power-on, mode 8 of its command table). It holds rules, courses' logic, 3D arithmetic and drawing. The 68000 only sends the buttons (A15122) and plays the sounds that come back in A15120. SDRAM 0x6001110 starts it, 0x6004B10 is one pass and one picture.
+
+`tools/sh2.c` runs that program on the host (never shipped) and `tools/tunnel.py` compares: with the buttons of a recorded run, 727 of 727 pictures have the same polygons as the original, 68,503 in all, in the same order with the same corners. Other alignments of the buttons by one picture fail after 381 to 383 pictures, so the buttons matter to the result. Waiting for the vertical blank runs its handler (0x6001280), so a picture always takes two fields here. Division by zero happens and gives the chip's overflow value. Not modelled: clocks, and the second processor, which only mixes sound here.
+
+Instructions in a picture: median 290,942, most 418,976, filling included. Open: the same program on the Saturn, courses 1 and up, other characters, a second player.
