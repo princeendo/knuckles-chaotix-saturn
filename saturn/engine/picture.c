@@ -130,6 +130,8 @@ static void screen(int n)
     vdp2_scrn_sf_set(which, VDP2_SCRN_SF_MODE_1, VDP2_SCRN_SF_TYPE_CELL_PRIORITY, VDP2_SCRN_SF_CODE_A);
 }
 
+static void shapes_start(void);
+
 void picture_recast(void)
 {
     kept.art = 0;
@@ -140,6 +142,7 @@ void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u3
 {
     layout = l;
     art = a;
+    shapes_start();
     sky[0] = 0;
     picture_recast();
     for (u32 i = 0; i < bytes / 2; i++) COMMANDS[(ART >> 1) + i] = ((const uint16_t *)stay)[i];
@@ -373,27 +376,45 @@ static int sine(int angle)          /* 256 steps, 256 is one */
     return angle & 128 ? -v : v;
 }
 
-/* A flat shape turned in space, as at SDRAM 0x60042A0: a title card's plates. shortcut: not cut off in front of the eye, no card needs it */
-static void turned(int front, const u8 *p)
+/* Flat shapes for command 12: the number of corners, then x, y and z of each. Title cards use the first twelve, command 11 brings others. */
+static int16_t shapes[16][1 + 3 * 10];
+static void shapes_start(void)
 {
-    static const signed char shapes[12][4] = {          /* left, top, right, bottom */
+    static const signed char plates[12][4] = {          /* left, top, right, bottom */
         {-19, -20, 19, 20}, {-21, -20, -19, 20}, {19, -20, 21, 20}, {-39, -15, 39, 15}, {-41, -15, -39, 15}, {-41, 15, 39, 17},
         {-60, -8, 60, 8}, {-60, -10, 60, -8}, {-24, -25, 114, 25}, {-24, 25, 24, 101}, {-24, -27, 24, 27}, {-24, 27, 24, 29}};
-    const int16_t *w = (const int16_t *)p;
-    if (p[4] >= 12) { picture_unknown++; return; }
-    if ((((const u16 *)game_colours)[p[2]] >> 15 ^ layout->invert) != front || command >= limit) return;
-    int sa = sine(p[5]), ca = sine(p[5] + 64), sb = sine(p[6]), cb = sine(p[6] + 64), sg = sine(p[7]), cg = sine(p[7] + 64);
-    int plus = p[6] + p[5], minus = p[6] - p[5], ss = (sine(minus + 64) - sine(plus + 64)) >> 1;
-    const int m[3][2] = {{(cb * cg - ss * sg) >> 8, -ca * sg >> 8}, {(cb * sg + ss * cg) >> 8, ca * cg >> 8}, {-(sine(plus) + sine(minus)) >> 1, sa}};
-    volatile uint16_t *c = command;
-    for (int i = 0; i < 4; i++) {
-        int x = shapes[p[4]][(i + 1) & 2], y = shapes[p[4]][1 + (i & 2)], z = ((m[2][0] * x + m[2][1] * y) >> 8) + w[6];
-        if (z < 4) return;
-        c[6 + 2 * i] = ((((m[0][0] * x + m[0][1] * y) >> 8) + w[4]) * (65536 / z) >> 8) + 160;
-        c[7 + 2 * i] = ((((m[1][0] * x + m[1][1] * y) >> 8) + w[5]) * (65536 / z) >> 8) + 112;
+    memset(shapes, 0, sizeof shapes);
+    for (int n = 0; n < 12; n++) {
+        shapes[n][0] = 4;
+        for (int i = 0; i < 4; i++) { shapes[n][1 + 3 * i] = plates[n][(i + 1) & 2]; shapes[n][2 + 3 * i] = plates[n][1 + (i & 2)]; }
     }
-    c[0] = 4; c[2] = 0xC0; c[3] = (front ? level : 0) << 14 | 0x100 | p[2];
-    command += 16;
+}
+
+/* One of them turned in space, as at SDRAM 0x60042A0. shortcut: not cut off in front of the eye, no card needs it */
+static void turned(int front, const u8 *p)
+{
+    const int16_t *w = (const int16_t *)p, *corner = shapes[p[4] & 15];
+    int count = *corner++;
+    if (p[4] > 15 || count < 3) { picture_unknown++; picture_wanted = 0xFF00 | p[0]; return; }
+    if ((((const u16 *)game_colours)[p[2]] >> 15 ^ layout->invert) != front) return;
+    int sa = sine(p[5]), ca = sine(p[5] + 64), sb = sine(p[6]), cb = sine(p[6] + 64), sg = sine(p[7]), cg = sine(p[7] + 64);
+    int plus = p[6] + p[5], minus = p[6] - p[5], ss = (sine(minus + 64) - sine(plus + 64)) >> 1, sc = (sine(plus) - sine(minus)) >> 1;
+    const int m[3][3] = {{(cb * cg - ss * sg) >> 8, -ca * sg >> 8, (sb * cg + sc * sg) >> 8}, {(cb * sg + ss * cg) >> 8, ca * cg >> 8, (sb * sg - sc * cg) >> 8},
+        {-(sine(plus) + sine(minus)) >> 1, sa, (sine(plus + 64) + sine(minus + 64)) >> 1}};
+    int16_t at[10][2];
+    for (int i = 0; i < count; i++, corner += 3) {
+        int x = corner[0], y = corner[1], d = corner[2], z = ((m[2][0] * x + m[2][1] * y + m[2][2] * d) >> 8) + w[6];
+        if (z < 4) return;
+        at[i][0] = ((((m[0][0] * x + m[0][1] * y + m[0][2] * d) >> 8) + w[4]) * (65536 / z) >> 8) + 160;
+        at[i][1] = ((((m[1][0] * x + m[1][1] * y + m[1][2] * d) >> 8) + w[5]) * (65536 / z) >> 8) + 112;
+    }
+    for (int first = 0; first < (count > 4 ? count - 2 : 1) && command < limit; first++, command += 16) {     /* more than four: triangles that share the last corner */
+        command[0] = 4; command[2] = 0xC0; command[3] = (front ? level : 0) << 14 | 0x100 | p[2];
+        for (int i = 0; i < 4; i++) {
+            const int16_t *from = at[count > 4 ? (i < 2 ? first + i : count - 1) : i < count ? i : count - 1];
+            command[6 + 2 * i] = from[0]; command[7 + 2 * i] = from[1];
+        }
+    }
 }
 
 /* Where each dot of a picture ends up when a wave stretches it, as at SDRAM 0x60025F2. w: shrink factor, first and last phase, height of the wave. */
@@ -535,7 +556,11 @@ static void mars_list(int front)
             if (front) { kept.art = find(p[1] << 8 | p[2]); kept.flags = p[3]; kept.x = w[2]; kept.y = w[3]; kept.gone = 0; }
             p += 8;
             break;
-        case 11: p += 4 + 6 * p[3]; break;                  /* a table for command 24, which no run has used */
+        case 11:                                            /* a shape for command 12 */
+            if (p[2] < 16 && p[3] <= 10) memcpy(shapes[p[2]] + 1, p + 4, 6 * p[3]), shapes[p[2]][0] = p[3];
+            else picture_unknown++, picture_wanted = 0xFF00 | p[0];
+            p += 4 + 6 * p[3];
+            break;
         case 10:                                            /* a filled shape with three or four corners */
             if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
                 volatile uint16_t *c = command;

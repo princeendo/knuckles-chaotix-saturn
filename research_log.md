@@ -528,3 +528,9 @@ Storage, asked for by the owner: `build/` went from 28 to 10 GB. One-off probes 
 Chevoz NTSC: zone 2's end at 2,060, 2,080 and 2,140 passes, zone 1's at 2,380, act 0-1 to its end (5,660 passes), acts 0-2, 1-2, 4-2 and 3-1 for 1,500: all equal to the host, no picture missing, late fields as before. By eye the ends look like the original's. Mednafen not run on this version.
 
 Found and open: zone 3's fight stops drawing after some time, at a display list command that is not known yet (seed 2, 5,000 passes).
+
+**Shapes that the game brings along, 2027-01-01 (E8):** The unknown command of the entry above was not a new one. Display list command 11 gives the 32X a flat shape (slot, number of corners, x, y and z of each), and command 12 turns it. The Saturn skipped 11 and knew only the twelve plates of the title cards, so zone 3's shapes 14 and 15 counted as unknown, 1,014 times in 5,000 passes. The older note that 11 is a table for command 24 was wrong. There are 16 slots now, with the plates as their start in every stage. Shapes with more than four corners are drawn as triangles that share the last corner, which is exact for all shapes seen. Zones 0, 1 and 2 bring shapes to slots 0 to 9 too, some with depth. No run here drew one of those with command 12, so the depth part is not compared with the original.
+
+Chevoz NTSC equal with nothing unknown: zone 0 for 1,500 passes, zones 1 and 2 (goal 1504,1088) for 1,700, zone 3 for 2,300 (before the slots were widened also 5,000). Mednafen NTSC: zones 1 and 2 for 1,700 passes equal. `tools/play.py 1200 1` passes whole in both emulators, NTSC and PAL, no late field. This includes the round opening's change only as far as it builds: no act ends within 1,200 passes, and its picture was seen in Chevoz only.
+
+Next by the owner's question: X1, the drawing test for the 3D special stage.
