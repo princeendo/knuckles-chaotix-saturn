@@ -66,7 +66,7 @@ How to read this list:
 ## X. Special and bonus stages
 
 - [x] X1. Drawing test for the 3D special stage on Saturn. `tools/special.py` draws the original's own polygons with VDP1: at most 18.2 ms of the 33 ms that a picture has, in three pictures of course 0 and two emulators. Not in it: the 3D arithmetic, players, spheres, score, the planes behind and the line walls. See docs/composition.md.
-- [ ] X2. Special stage rules, controls, objects and rewards.
+- [ ] X2. Special stage rules, controls, objects and rewards. Steps in docs/special.md; 1 and 2 of 5 done: the original's own program gives the same pictures from memory prepared for the Saturn.
 - [ ] X3. Six special stage courses, and the same with line walls, for one and two players.
 - [ ] X4. Bonus stage. Mode 0x50 at 0x8BCC9A, seen running.
 
