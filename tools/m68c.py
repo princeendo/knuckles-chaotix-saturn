@@ -330,7 +330,7 @@ void dispatch(u32 a) {
 def main():
     global rom
     rom = open(sys.argv[1], 'rb').read()
-    hand = {0x8f4000, 0x8f4084, 0x8f41b4, 0x883262, 0xff0200} | {int(a, 16) for a in os.environ.get('HAND', '').split()}     # saturn/engine/video.c, game.c
+    hand = {0x8f4000, 0x8f4084, 0x8f41b4, 0x8f492a, 0x883262, 0xff0200} | {int(a, 16) for a in os.environ.get('HAND', '').split()}     # saturn/engine/video.c, game.c
     todo, done = [int(a, 16) for a in sys.argv[3:]], {}
     todo += [long(ROUTINES + 4 * k) for k in range(201)]
     while todo:
