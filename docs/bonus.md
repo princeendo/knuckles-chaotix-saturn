@@ -12,7 +12,14 @@ A fall through a round shaft past scaled blocks. It ends when the rings run out.
 ## Steps
 
 1. [x] Recording of the original and comparison on the host.
-2. [ ] What it reads, for all characters and with buttons: routines, data, pictures (tools/cover.py).
-3. [ ] Its code, data and pictures take the place of the zone's from 0x8BCD46 to 0x8BE1AC, like a zone of its own on the disc. 0x8BCC9A itself and the fade stay in memory.
-4. [ ] Command 18 with VDP1. Picture against the original's.
-5. [ ] On the Saturn from the act into it and back, memory equal to the host's, in two emulators. Loading times.
+2. [x] What it reads, for all characters and with buttons: 65 routines, 15 pages of data, 12 picture groups with 254 pictures (tools/cover.py, build/hit/bonus.txt).
+3. [x] Its code, data and pictures take the place of the zone's from 0x8BCD46 to 0x8BE1AC, like a zone of its own on the disc. 0x8BCC9A itself and the fade stay in memory.
+4. [x] Command 18 with VDP1: `block` in saturn/engine/picture.c. Looked at next to pictures of the original, not compared dot by dot.
+5. [x] On the Saturn from the act into it and back, memory equal to the host's, in two emulators. Loading times.
+
+## On the Saturn
+
+- `python3 tools/play.py --bonus [ZONE ...]`: an act, its ring, the bonus stage until it is over, and on in the act. Recorded buttons, 3,000 passes, memory compared with the host's.
+- **Memory:** `game_bonus` in saturn/play/main.c, called from two places that tools/m68c.py marks in the translated code. Pictures (100 KB), pages (64 KB) and code (30 KB) go to low work RAM below the characters. The act's own code, pages and characters stay, so they are not read again.
+- **Making its data:** run tools/cover.py for the rings of zones 0 to 4 as bonus0 to bonus4, add each to its zone with `--add`, and turn their lines B, C and J into F, D and G of build/hit/bonus.txt. The pictures come from `SCENE=1500 python3 tools/tours.py bonus-01`.
+- **Open:** a console. The way back takes about five seconds, the original needs less than one. A block that is very near may have a bent side.

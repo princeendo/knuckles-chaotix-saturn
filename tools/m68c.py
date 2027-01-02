@@ -113,6 +113,7 @@ class Routine:
                 except ValueError as e: text, stop = f'missing({a:#x}u); goto done; /* {i.mnemonic} {e} */', True
                 if rom[at(a):at(a) + 6] in WAITS: text = 'SAVE; game_wait(); LOAD; ' + text
                 elif rom[at(a):at(a) + 5] == WAITS[0][:5]: text = 'SAVE; game_poll(); LOAD; ' + text
+                if a in HOOKS: text = f'SAVE; {HOOKS[a]}; LOAD; ' + text
                 self.code[a] = text if stop else f'{text} goto L_{a + i.size:x};'
                 if stop: break
                 a += i.size
@@ -293,6 +294,8 @@ SHARED = 20
 LOOPS = {0x8f4992: [0x8f49b8, 0x8f49c2, 0x8f49ce, 0x8f49d8], 0x8f4d2a: list(range(0x8f4d2e, 0x8f4dae, 16))}
 # The jump to one of 34 parts of all bosses. As one routine they would all be in memory in every zone.
 APART = {0x8acbfc}
+# The bonus stage runs inside a stage: its picture replaces the stage's, and the other way round. docs/bonus.md
+HOOKS = {0x8bcd46: 'game_bonus(1)', 0x8be1ac: 'game_bonus(0)'}
 WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', 'b078e00467fa')]
                                             # tst.b FFD1, bpl or beq to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
                                             # With another target, bpl is work that goes on until the frame comes

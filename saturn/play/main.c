@@ -13,7 +13,8 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { CAST = 240 * 1024, PICTURES = 231 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 73, MORE = 12, BLOCK = 120 * 1024 };
+enum { PICTURES = 698 * 1024, PAGE = 4096, PAGES = 73, MORE = 12, BLOCK = 122 * 1024,
+       BONUS_PAGES = 104 * 1024, BONUS_CODE = BONUS_PAGES + 68 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
                 starts, sounds, songs, pads, late, wanted, streamed, song_wait, song_dropped; } volatile result ALIGNED;
@@ -25,7 +26,7 @@ static uint8_t zone_code[BLOCK] __attribute__((aligned(2048), used));           
 static uint8_t zone_pages[PAGES * PAGE] ALIGNED, more_pages[MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
 static uint8_t rows[3][SECTORS(8192)] LOW;                                          /* pictures of the zone and the two characters */
 static struct art arts[1024] LOW;
-static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(32768)] LOW, effect[SECTORS(32768)] LOW;
+static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(24576)] LOW, effect[SECTORS(32768)] LOW;
 static struct layout hidden;                /* no 32X pictures, while they are not loaded */
 static int loading, wanted, playing = -1;   /* songs */
 static cpu_perf_t perf;
@@ -49,7 +50,8 @@ static volatile uint8_t asked[16];
 static volatile unsigned asked_in, asked_out;
 static volatile int quiet = 1;
 
-static void report(void);
+#define RARE __attribute__((noinline, section(".lwram.text.loading")))      /* what only runs while the disc is read: high work RAM is full */
+RARE static void report(void), gather(void);
 
 static int read_disc(void *context, uint32_t sector, uint32_t count, void *to)
 {
@@ -169,7 +171,7 @@ static void map(const uint8_t *from, int on)
 }
 
 /* Before a mode starts: the game's data that only its loading reads goes where the pictures were. */
-void game_enter(void)
+RARE void game_enter(void)
 {
     uint32_t size;
     quiet = 1;
@@ -198,9 +200,44 @@ void game_enter(void)
     map(pictures, 1);
 }
 
+/* The bonus stage runs inside an act. Its pictures, data and code go below the characters, where the act's pictures were. So what the act
+   runs, and the characters, need not be read again after it. */
+RARE void game_bonus(int on)
+{
+    uint32_t size;
+    quiet = 1;
+    music_mute(1);
+    if (stream.part) stream.part = 0, playing = -1;
+    hidden = *(const struct layout *)layout;
+    hidden.count = 0;
+    picture_art(&hidden, arts, NULL, 0);
+    if (!on) {
+        for (int i = 0; i < 0x180; i++) if (game_page[i] - pictures < PICTURES && game_page[i] >= pictures) game_page[i] = NULL;
+        game_block = (const struct block *)zone_code;
+        need(get("O_00", here, pictures, place[1], &size));
+        map(pictures, 1);
+        loading = 1;
+        return;
+    }
+    need(get("A_0B", -1, rows[0], sizeof *rows, &size));
+    count[0] = size / sizeof(struct art);
+    need(get("L_0B", -1, layout, sizeof layout, NULL));
+    need(get("S_0B", -1, pictures, place[1], &size));
+    picture_art((const struct layout *)layout, arts, pictures, size);
+    gather();
+    need(get("P_0B", -1, pictures, BONUS_PAGES, NULL));
+    need(get("G_0B", -1, pictures + BONUS_PAGES, BONUS_CODE - BONUS_PAGES, NULL));
+    const uint32_t *page = (const uint32_t *)(pictures + BONUS_PAGES);
+    for (uint32_t i = 0; i < page[0]; i++) if (!game_page[page[1 + i]]) game_page[page[1 + i]] = pictures + BONUS_PAGES + PAGE * (i + 1);
+    need(get("B_0B", -1, pictures + BONUS_CODE, place[1] - BONUS_CODE, NULL));
+    game_block = (const struct block *)(pictures + BONUS_CODE);
+    music_mute(0);
+    quiet = 0;
+}
+
 static volatile struct kept kept __attribute__((section(".data.kept")));
 /* The special stage is a program of its own, saturn/special. It comes back through main. */
-void game_special(const struct special *s)
+RARE void game_special(const struct special *s)
 {
     struct handover *h = HANDOVER;
     uint32_t size;
@@ -231,7 +268,7 @@ void game_special(const struct special *s)
     swap_run(pictures, 0);
 }
 
-static int returned(void)
+RARE static int returned(void)
 {
     if (kept.magic != TO_GAME) return 0;
     game_tiles = kept.tiles;
@@ -246,7 +283,7 @@ static int returned(void)
 }
 
 /* The list of all pictures in memory, sorted by group and number. */
-static void gather(void)
+RARE static void gather(void)
 {
     int n = 0;
     for (int k = 0; k < 3; k++) for (int i = 0; i < count[k]; i++) {
@@ -285,7 +322,7 @@ static int characters(void)
 }
 
 /* The game has unpacked its stage. The title card stands still for this. */
-static void loaded(void)
+RARE static void loaded(void)
 {
     uint32_t size;
     int zone = game_ram[0xdff3];
@@ -312,7 +349,7 @@ static void mirror(void)    /* for emulators that dump video memory only */
 }
 
 /* For a photo: after a failed load, or with L, R and Start. Ends the game. */
-static void report(void)
+RARE static void report(void)
 {
     quiet = 1;
     music_mute(1);
@@ -363,7 +400,7 @@ void game_frame(void)
     uint32_t handler = (uint32_t)game_ram[0xc033] << 16 | game_ram[0xc034] << 8 | game_ram[0xc035];
     int fresh = loading && (handler == CARD || handler == PLAY);
     if (fresh) loaded();
-    else if (!loading && characters()) { gather(); picture_recast(); fresh = 1; }
+    else if (!loading && handler != BONUS && characters()) { gather(); picture_recast(); fresh = 1; }
     picture_sprites();
     if (!loading) song_part();
     cpu_perf_stop(&perf);

@@ -376,6 +376,30 @@ static int sine(int angle)          /* 256 steps, 256 is one */
     return angle & 128 ? -v : v;
 }
 
+/* A block of the bonus stage, as at SDRAM 0x6000CD0: the two sides that the eye in the middle sees, then its front.
+   shortcut: corners far outside are moved to the edge of what VDP1 takes, which bends a side that is that near */
+static void block(int front, const u8 *p)
+{
+    const int16_t *w = (const int16_t *)p + 2;
+    if (w[2] <= 0 || w[2] + w[3] <= 0) return;
+    const int scale[2] = {(1 << 24) / w[2], (1 << 24) / (w[2] + w[3])};
+    for (int side = 0; side < 2; side++) {                  /* left or right, then top or bottom */
+        int at = w[side] - 16, along = w[!side] - 16, k = p[side ? 12 : 14];
+        if (at <= 0) { at += 31; k = p[side ? 13 : 15]; if (at > 0) continue; }
+        if ((((const u16 *)game_colours)[k] >> 15 ^ layout->invert) != front || command >= limit) continue;
+        int16_t to[4][2];
+        for (int i = 0; i < 4; i++) {
+            int s = scale[i >> 1], v[2];
+            v[side] = s * at; v[!side] = s * along + (i == 1 || i == 2 ? 31 * s : 0);
+            for (int j = 0; j < 2; j++) { int c = (v[j] >> 16) + (j ? 112 : 160); to[i][j] = c < -1000 ? -1000 : c > 1000 ? 1000 : c; }
+        }
+        command[0] = 4; command[2] = 0xC0; command[3] = (front ? level : 0) << 14 | 0x100 | k;
+        for (int i = 0; i < 8; i++) command[6 + i] = to[i >> 1][i & 1];
+        command += 16;
+    }
+    sprite(front, p[1], p[2], p[3], (scale[0] * w[0] >> 16) + 160, (scale[0] * w[1] >> 16) + 112, w[2], w[2]);
+}
+
 /* Flat shapes for command 12: the number of corners, then x, y and z of each. Title cards use the first twelve, command 11 brings others. */
 static int16_t shapes[16][1 + 3 * 10];
 static void shapes_start(void)
@@ -545,6 +569,7 @@ static void mars_list(int front)
             for (int i = 0; i < 2 * p[1] && i < 62; i++) sky[i] = w[1 + i];
             p += 2 + 4 * p[1];
             break;
+        case 18: block(front, p); p += 16; break;
         case 20: {                                          /* one number: style, x, y, value. The bonuses at the end of an act */
             const signed char item[] = {1, 0, 0, p[1]};
             int value = w[3] * 65536 + (u16)w[4];
