@@ -66,6 +66,9 @@ def pictures(rom, hits):
             groups -= own[-1][1]
         if z == 17:                             # Metal Sonic is unpacked with other colours after the first recording
             own.append((Mars(chunks(Path('build/front-1700/scene.state').read_bytes()), rom), {0x16}))
+            wall = Mars(chunks(Path('build/front-60/scene.state').read_bytes()), rom)
+            wall.mode = m.mode                  # front or behind is told against the one layout
+            own.append((wall, {0x50}))      # the wall of the sound test, which comes with the options
             groups = groups - {0x16}
         rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else {tuple(int(v, 16) for v in l.split()[1:]) for l in Path('build/hit/front.txt').read_text().splitlines() if l[0] == 'X'} if z == 25 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
         parts = [pics]                          # then the title card, and the boss, which only act 5 loads
@@ -82,9 +85,11 @@ def pictures(rom, hits):
         items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': b''.join(parts) or bytes(16) if z in FRONT else parts[0]}
         if names: items[f'C_{z:02X}'] = parts[1]
         if any(parts[2:]) and z not in FRONT: items[f'X_{z:02X}'] = b''.join(parts[2:])
+    m = Mars(chunks((Path('build')/STATES[0]/'scene.state').read_bytes()), rom)      # an act's: in the menus front and behind change places
     m.sdram = m.sdram[:0x4B00] + bytes([18] * 16) + m.sdram[0x4B10:]           # as if each were the first of the two, then without that place
     for n in range(8):
         items[f'K_{n:02X}'], (_, pics) = art(m, {p for g in (n, n + 8) for p in numbers(m, g)})
+        if not all(items[f'K_{n:02X}'][2::16][i] & 1 for i in range(len(items[f'K_{n:02X}']) // 16)): raise SystemExit(f'character {n}: pictures behind the planes')      # no memory check sees that
         items[f'T_{n:02X}'] = bytes(c and (c - 18) & 255 for c in pics)
     cast = sorted((-(-len(items[f'T_{n:02X}']) // 2048) * 2048 for n in range(8)), reverse=True)
     for z in STATES:
@@ -206,13 +211,14 @@ def heard(number):
 
 
 def live(d):
-    """Pad 1 runs right and jumps, pad 2 holds left, through the emulator's controllers."""
-    pads, at = OUT/'pads.json', 2600
-    steps = [(at, 0x7F, 0xBF), (at + 200, 0x7D, 0xBF), (at + 215, 0x7F, 0xBF), (at + 400, 0xFF, 0xFF)]
+    """Through the emulator's controllers: pad 1 presses Start from the title to a new game, then it runs right and jumps, pad 2 holds left."""
+    pads, at = OUT/'pads.json', 4200
+    steps = [(f + k, 0xFF if k else 0xF7, 0xFF) for f in (1800, 2000, 2200, 2700) for k in (0, 6)]        # skips the introduction, opens the menu, Scenario Quest, Play
+    steps += [(at, 0x7F, 0xBF), (at + 200, 0x7D, 0xBF), (at + 215, 0x7F, 0xBF), (at + 400, 0xFF, 0xFF)]
     pads.write_text(json.dumps([{'frame': f, 'set': {'peripheral1': 'pad', 'pad1a': a, 'peripheral2': 'pad', 'pad2a': b}} for f, a, b in steps]))
     r = dict(zip(FIELDS, struct.unpack_from(FORMAT, chevoz(d, 'play', at + 500, '--input', pads, '--png', OUT/'live.png'))))
-    print(f'live pads: status {r["status"]}, {r["passes"]} passes, buttons seen {r["pads"]:04x}, lost {r["lost_count"]}, worst {r["worst_us"]} us')
-    return not r['status'] and r['pads'] == 0x2804 and not r['lost_count']
+    print(f'live pads: status {r["status"]}, {r["passes"]} passes, buttons seen {r["pads"]:04x}, lost {r["lost_count"]}, {r["starts"]} modes, worst {r["worst_us"]} us')
+    return not r['status'] and r['pads'] == 0xA804 and r['starts'] == 4 and not r['lost_count']
 
 
 RINGS = (36960, 520), (37952, 868), (35008, 360), (35616, 484), (36708, 520)       # the special stage's ring in act 1 of each zone, see game_goal

@@ -11,6 +11,7 @@ int game_late, game_left;
 static jmp_buf stage;
 u32 game_lost, game_lost_count;
 static u8 pad_select[2];
+static u16 mars_mode;               /* what the game set in the 32X's bitmap mode register */
 
 /* The game reads its 32X colours back. The pads are three-button pads. Everything else reads 0: buses granted. */
 u32 io_read(u32 a, int size)
@@ -20,7 +21,7 @@ u32 io_read(u32 a, int size)
         int p = a == 0xa10005, b = ~game_held[p];
         return pad_select[p] ? 0x40 | (b & 0x3f) : (b >> 2 & 0x30) | (b & 3);
     }
-    return a == 0xa15120 ? game_late : 0;
+    return a == 0xa15120 ? game_late : a == 0xa15180 ? mars_mode : 0;
 }
 
 void io_write(u32 a, u32 v, int size)
@@ -29,6 +30,7 @@ void io_write(u32 a, u32 v, int size)
     else if (a - 0xa15200 < 512) { if (size == 1) game_colours[a & 511] = v; else put16(game_colours + (a & 511),v); }
     else if (a - 0xa01c0a < 3 && v && size == 1) { if (v >= 0x2a || a == 0xa01c0c) game_sound(v); }     /* a song is written three times */
     else if (a == 0xa01c10 && size == 1) game_pause(v == 1);
+    else if (a == 0xa15180 && size == 2) video_mode(32,mars_mode = v);
     else if (a == 0xa15112 || a == 0xa15110) game_list(a,v);
     else if (size == 1 && (a == 0xa10003 || a == 0xa10005)) pad_select[a == 0xa10005] = v >> 6 & 1;
 }

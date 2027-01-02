@@ -31,8 +31,12 @@ static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
 static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
 
+static u32 sprites_at = 0xF000;     /* the table of sprites in the game's video memory */
 static u32 map_bytes = 0x1000;      /* of a map: 64 by 32 cells, or 64 by 64 on the title */
-static u16 plane[2], line_mask;     /* where the two maps are, and the lines that have their own scroll value. The game changes both in play */
+static u16 plane[2], lines_at, line_mask;     /* where the two maps are, and the lines that have their own scroll value. The game changes both in play */
+
+static int mars_first = -1;         /* the 32X's priority bit as the game last set it: the title's menu turns it over. -1: not yet, then as in the layout */
+static int invert(void) { return mars_first < 0 ? layout->invert : mars_first; }
 
 static inline void pattern(int which, u32 cell, u32 n)
 {
@@ -69,7 +73,7 @@ void video_put(int kind, u32 at, u32 value)
         }
         if (at - plane[0] < map_bytes) { pattern(0, (at - plane[0]) >> 1, value); return; }
         COMMANDS[(TILES + at) >> 1] = value;
-        if (at - layout->lines < 896) line((at - layout->lines) >> 1, value);
+        if (at - lines_at < 896) line((at - lines_at) >> 1, value);
     }
 }
 
@@ -88,9 +92,14 @@ void video_mode(u32 reg, u32 v)
         map_bytes = v & 0x10 ? 0x2000 : 0x1000;
         remap(0);
         remap(1);
-    } else if (reg == 11 && masks[v & 3] != line_mask) {
+    } else if (reg == 13 && lines_at != (u16)((v & 0x3F) << 10)) {
+        lines_at = (v & 0x3F) << 10;
+        for (u32 i = 0; i < 448; i++) line(i, CELLS[(lines_at >> 1) + i]);
+    } else if (reg == 5) sprites_at = (v & 0x7E) << 9;
+    else if (reg == 32) mars_first = v >> 7 & 1;
+    else if (reg == 11 && masks[v & 3] != line_mask) {
         line_mask = masks[v & 3];
-        for (u32 i = 0; i < 448; i++) line(i, CELLS[(layout->lines >> 1) + i]);
+        for (u32 i = 0; i < 448; i++) line(i, CELLS[(lines_at >> 1) + i]);
     }
 }
 
@@ -104,11 +113,11 @@ void video_copy(u32 at, const u8 *from, u32 words)
         for (cell >>= 1; p < end; cell++) { u32 v = *p++; *to++ = v; pattern(n, cell, v); }
         return;
     }
-    if (at + 2 * words > plane[0] && at < layout->lines) {          /* may touch a map */
+    if (at + 2 * words > plane[0] && at < lines_at) {          /* may touch a map */
         for (; p < end; at += 2) video_put(VIDEO_TILES, at, *p++);
         return;
     }
-    if (at == layout->lines && words <= 448 && line_mask == 255) {     /* each pass: the short way */
+    if (at == lines_at && words <= 448 && line_mask == 255) {     /* each pass: the short way */
         volatile uint16_t *to = CELLS + (at >> 1), *a = (volatile uint16_t *)LINES(0), *b = (volatile uint16_t *)LINES(1);
         for (; p < end; p += 2, to += 2, a += 2, b += 2) {
             u32 v = p[0], w = p[1];
@@ -116,7 +125,7 @@ void video_copy(u32 at, const u8 *from, u32 words)
         }
         return;
     }
-    if (at + 2 * words > layout->lines && at < layout->lines + 896) {
+    if (at + 2 * words > lines_at && at < lines_at + 896) {
         for (; p < end; at += 2) video_put(VIDEO_TILES, at, *p++);
         return;
     }
@@ -146,7 +155,11 @@ void picture_recast(void)
     for (int i = 0; i < SMALL + BIG; i++) slot[i].art = 0;
 }
 
-void picture_none(void) { COMMANDS[0x40 >> 1] = COMMANDS[(0x40 + HALF) >> 1] = 0x8000; }
+void picture_show(int on)
+{
+    *(volatile uint16_t *)0x25F80020 = on ? 7 : 0;      /* the three planes */
+    if (!on) COMMANDS[0x40 >> 1] = COMMANDS[(0x40 + HALF) >> 1] = 0x8000;
+}
 
 void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes)
 {
@@ -160,7 +173,7 @@ void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u3
 
 void picture_start(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes, const u8 *loaded)
 {
-    plane[0] = l->plane[0]; plane[1] = l->plane[1]; line_mask = l->line_mask;
+    plane[0] = l->plane[0]; plane[1] = l->plane[1]; lines_at = l->lines; line_mask = l->line_mask;
     picture_art(l, a, stay, bytes);
     pictures = loaded;
     screen(0);
@@ -253,10 +266,10 @@ static void genesis(void)
 {
     struct { u16 y, size, tile, x; } s[80];
     int n = 0;
-    const uint16_t *table = (const uint16_t *)(game_ram + 0xca9e);      /* what the next pass sends to video memory */
+    const volatile uint16_t *table = sprites_at == 0xF000 ? (const uint16_t *)(game_ram + 0xca9e) : CELLS + (sprites_at >> 1);      /* in an act what the next pass sends to video memory. Title and menus have another place and way */
     u32 k = 0;
     do {
-        const uint16_t *p = table + 4 * k;
+        const volatile uint16_t *p = table + 4 * k;
         s[n].y = p[0]; s[n].size = p[1]; s[n].tile = p[2]; s[n].x = p[3];
         k = s[n].size & 127;
     } while (++n < 80 && k && k < 80);
@@ -310,7 +323,7 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
     const struct art *a = find(group << 8 | number);
     int half = flags >> 2 & 1;
     if (a && a->kind & CUT) sprite(front, group, number + 128, flags, left, top, sx, sy);
-    if (!a || !(a->kind & (half ? FRONT_HALF : FRONT)) == front) return;
+    if (!a || (!(a->kind & (half ? FRONT_HALF : FRONT)) ^ invert() ^ layout->invert) == front) return;
     int high = a->size & 255, wide = (a->size >> 8) * 8;
     int x = flags & 1 ? -a->x - a->width : a->x, y = flags & 2 ? -a->y - high : a->y;
     int dw = a->width, dh = high, full = wide;
@@ -397,7 +410,7 @@ static void block(int front, const u8 *p)
     for (int side = 0; side < 2; side++) {                  /* left or right, then top or bottom */
         int at = w[side] - 16, along = w[!side] - 16, k = p[side ? 12 : 14];
         if (at <= 0) { at += 31; k = p[side ? 13 : 15]; if (at > 0) continue; }
-        if ((((const u16 *)game_colours)[k] >> 15 ^ layout->invert) != front || command >= limit) continue;
+        if ((((const u16 *)game_colours)[k] >> 15 ^ invert()) != front || command >= limit) continue;
         int16_t to[4][2];
         for (int i = 0; i < 4; i++) {
             int s = scale[i >> 1], v[2];
@@ -431,7 +444,7 @@ static void turned(int front, const u8 *p)
     const int16_t *w = (const int16_t *)p, *corner = shapes[p[4] & 15];
     int count = *corner++;
     if (p[4] > 15 || count < 3) { picture_unknown++; picture_wanted = 0xFF00 | p[0]; return; }
-    if ((((const u16 *)game_colours)[p[2]] >> 15 ^ layout->invert) != front) return;
+    if ((((const u16 *)game_colours)[p[2]] >> 15 ^ invert()) != front) return;
     int sa = sine(p[5]), ca = sine(p[5] + 64), sb = sine(p[6]), cb = sine(p[6] + 64), sg = sine(p[7]), cg = sine(p[7] + 64);
     int plus = p[6] + p[5], minus = p[6] - p[5], ss = (sine(minus + 64) - sine(plus + 64)) >> 1, sc = (sine(plus) - sine(minus)) >> 1;
     const int m[3][3] = {{(cb * cg - ss * sg) >> 8, -ca * sg >> 8, (sb * cg + sc * sg) >> 8}, {(cb * sg + ss * cg) >> 8, ca * cg >> 8, (sb * sg - sc * cg) >> 8},
@@ -471,7 +484,7 @@ static void waved(int front, const u8 *p)
     static u32 line[320 / 4];
     const int16_t *w = (const int16_t *)p + 2;
     const struct art *a = find(p[1] << 8 | p[2]);
-    if (!a || !(a->kind & FRONT) == front) return;
+    if (!a || (!(a->kind & FRONT) ^ invert() ^ layout->invert) == front) return;
     struct picture q = whole(a);
     if (q.width > 320 || w[2] <= 0 || w[6] <= 0) return;
     int x0 = w[0] + wave(w + 2, q.x, q.width, right), y0 = w[1] + wave(w + 6, q.y, q.high, under);
@@ -526,7 +539,7 @@ static void rows_front(void)
     int y = 0;
     for (int i = 0; i < 62 && rows[i]; i += 2) {
         u32 k = rows[i + 1] & 255;
-        if (((const u16 *)game_colours)[k] >> 15 != layout->invert && command < limit) {
+        if (((const u16 *)game_colours)[k] >> 15 != invert() && command < limit) {
             command[0] = 4; command[2] = 0xC0; command[3] = 2 << 14 | 0x100 | k;
             command[6] = command[12] = 0; command[8] = command[10] = 319;
             command[7] = command[9] = y; command[11] = command[13] = y + rows[i] - 1;
@@ -568,7 +581,7 @@ static void mars_list(int front)
             p += 2 - ((p - (const u8 *)list[filling]) & 1);
             break;
         case 9:                                             /* a line */
-            if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
+            if ((((const u16 *)game_colours)[p[1]] >> 15 ^ invert()) == front && command < limit) {
                 volatile uint16_t *c = command;
                 c[0] = 6; c[2] = 0xC0; c[3] = (front ? level : 0) << 14 | 0x100 | p[1];
                 for (int i = 0; i < 4; i++) c[6 + i] = w[1 + i];
@@ -605,7 +618,7 @@ static void mars_list(int front)
             p += 4 + 6 * p[3];
             break;
         case 10:                                            /* a filled shape with three or four corners */
-            if ((((const u16 *)game_colours)[p[1]] >> 15 ^ layout->invert) == front && command < limit) {
+            if ((((const u16 *)game_colours)[p[1]] >> 15 ^ invert()) == front && command < limit) {
                 volatile uint16_t *c = command;
                 c[0] = 4; c[2] = 0xC0; c[3] = (front ? level : 0) << 14 | 0x100 | p[1];
                 for (int i = 0; i < 4; i++) { int k = i < p[3] ? i : p[3] - 1; c[6 + 2 * i] = w[2 + 2 * k]; c[7 + 2 * i] = w[3 + 2 * k]; }

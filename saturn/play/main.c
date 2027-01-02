@@ -201,7 +201,7 @@ RARE void game_enter(void)
     hidden = *(const struct layout *)layout;
     hidden.count = 0;
     picture_art(&hidden, arts, NULL, 0);
-    if (here == 0x10) picture_none();           /* the SEGA screen and the title leave theirs, a stage has closed the picture */
+    if (here == 0x10 || outside()) picture_show(0);     /* only an act that ends by itself has closed the picture */
     int zone = set();
     if (zone > 0x10) zone = 0x10;               /* one code for all of them */
     if (zone == 7 && here >= 0x10) zone = 0;    /* which has not the World Entrance's */
@@ -431,6 +431,7 @@ void game_frame(void)
     if (fresh) loaded();
     else if (!loading && handler != BONUS && !front && characters()) { gather(); picture_recast(); fresh = 1; }
     picture_sprites();
+    if (here == 0x10 || fresh) picture_show(1);
     if (!loading) song_part();
     cpu_perf_stop(&perf);
     uint32_t us = cpu_perf_us_get(&perf), test_time = log && !(frame & 63);
@@ -492,7 +493,10 @@ void main(void)
     need(get("L_00", 0, layout, sizeof layout, NULL));
     hidden = *(const struct layout *)layout;
     picture_start(&hidden, arts, NULL, 0, pictures);
-    if (!back) { if (log && log->act == 255) game_new(0, 7, 5); else game_new(0x18, log ? log->zone : 0, log ? log->act : 1); }
+    if (!back) {                                /* from the SEGA screen on. A log may ask for a stage or another mode */
+        if (!log || log->act == 255) game_new(log ? log->who[0] : 0, 7, log && log->who[0] ? 2 : 5);
+        else game_new(0x18, log->zone, log->act);
+    }
     if (log && !back && log->act != 255) { game_ram[0xe039] = log->who[0]; game_ram[0xe03b] = log->who[1]; }
     game_run();
 }
