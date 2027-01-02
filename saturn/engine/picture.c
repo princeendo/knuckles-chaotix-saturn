@@ -320,11 +320,11 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
 }
 
 /* A line of the score display, as at SDRAM 0x60004FA: items of x, y and either a picture of group 19 or a number. */
-static void display(int front, int y, const signed char *items, const int *value)
+static void display(int front, int left, int y, const signed char *items, const int *value)
 {
     static const int unit[] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000};
     for (int n = *items++; n--; items += 3) {
-        int what = (u8)items[2], x = 32 + items[0], top = y + items[1];
+        int what = (u8)items[2], x = left + items[0], top = y + items[1];
         if (what < 128) { sprite(front, 19, what, 0, x, top, 256, 256); continue; }
         int digits = what & 7 ? what & 7 : 8, v = *value++, red = what & 32, first = !(what & 16);     /* style 16 leaves out leading zeros */
         if (v < 0) { sprite(front, 19, red ? 62 : 57, 0, x, top, 256, 256); v = -v; x += 8; digits--; }
@@ -342,16 +342,16 @@ static void score(int front, const u8 *p)
         rings[] = {2, 0, 0, 1, 32, 0, -108}, none[] = {2, 0, 0, 2, 32, 0, -76};
     const int16_t *w = (const int16_t *)p + 1;
     int total = w[0] * 65536 + (u16)w[1];
-    display(front, 16, total < 0 ? minus : points, &total);
+    display(front, 32, 16, total < 0 ? minus : points, &total);
     w += 2;
     if (!p[1]) {
         u32 t = (u16)*w++;
         u32 rest = t & 63;                                  /* the original's table is not quite even */
         const int part[] = {t >> 12, t >> 6 & 63, rest * 5 / 3 + (rest == 13 || rest == 27 || rest == 46 || rest == 59)};
-        display(front, 32, clock, part);
+        display(front, 32, 32, clock, part);
     }
     const int count = *w;
-    display(front, p[1] ? 32 : 48, count <= 0 && lists & 32 ? none : rings, &count);
+    display(front, 32, p[1] ? 32 : 48, count <= 0 && lists & 32 ? none : rings, &count);
 }
 
 /* Small pictures along the lower edge, as at SDRAM 0x600356A: three for each player, then six from the right. */
@@ -545,6 +545,13 @@ static void mars_list(int front)
             for (int i = 0; i < 2 * p[1] && i < 62; i++) sky[i] = w[1 + i];
             p += 2 + 4 * p[1];
             break;
+        case 20: {                                          /* one number: style, x, y, value. The bonuses at the end of an act */
+            const signed char item[] = {1, 0, 0, p[1]};
+            int value = w[3] * 65536 + (u16)w[4];
+            display(front, w[1], w[2], item, &value);
+            p += 10;
+            break;
+        }
         case 21: p += 4; break;                             /* who has which colours: saturn/play loads the characters with them */
         case 12: turned(front, p); p += 14; break;
         case 16: waved(front, p); p += 24; break;

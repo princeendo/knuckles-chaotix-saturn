@@ -51,6 +51,8 @@ def pictures(rom, hits):
         m = Mars(state, rom)
         place = lambda g: m.long(0x6003614 + 4 * g) >> 24
         groups = {g for g in range(16, 114) if place(g) == 6} | {int(l[2:], 16) for h in (hits if z == 7 else hits[z:z + 1]) for l in h if l[0] == ('H' if z == 7 else 'G')}
+        groups.discard(0x40)                    # title cards: of the six names only the zone's own
+        names = {(0x40, n) for n in (0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 15, (8, 12, 10, 11, 9, 16)[z])} if z < 6 else set()
         own = []                                # unpacked for the boss. Some use the same place one after the other, so the earlier recording goes first
         for name in (BOSSES[z].replace('boss', 'early'), BOSSES[z]) if z in BOSSES else ():
             path = Path('build')/name/'scene.state'
@@ -58,7 +60,7 @@ def pictures(rom, hits):
             boss = Mars(chunks(path.read_bytes()), rom)
             own.append((boss, {g for g in groups if g > 15 and place(g) == 2 and boss.long(0x6003614 + 4 * g) >> 24 == 6}))
             groups -= own[-1][1]
-        rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
+        rows, (stay, pics) = art(m, DISPLAY | names | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
         for boss, its in own:
             extra = {p for g in its for p in numbers(boss, g)}
             late, (_, more) = placed(boss, extra, extra)
@@ -72,6 +74,9 @@ def pictures(rom, hits):
     for n in range(8):
         items[f'K_{n:02X}'], (_, pics) = art(m, {p for g in (n, n + 8) for p in numbers(m, g)})
         items[f'T_{n:02X}'] = bytes(c and (c - 18) & 255 for c in pics)
+    cast = sorted((-(-len(items[f'T_{n:02X}']) // 2048) * 2048 for n in range(8)), reverse=True)
+    for z in STATES:
+        if len(items[f'A_{z:02X}']) > 8192 or len(items[f'P_{z:02X}']) + 2047 + cast[0] + cast[1] > 711 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c')
     print('characters', *(f'{len(items[f"T_{n:02X}"]):,}' for n in range(8)), 'bytes')
     return items
 
@@ -97,6 +102,7 @@ def make():
     translate(OUT, *hits)
     for z, h in enumerate(hits):
         items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, pages(h, 'D')[:72]), paged(rom, pages(h, 'D')[72:])      # PAGES in saturn/play/main.c
+        if len(pages(h, 'D')) > 72 + 11: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
         items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(pages(h, 'D'))))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
     return items
@@ -113,6 +119,7 @@ def blocks(d):
         return (OUT/f'block-{z}.bin').read_bytes()
     with ThreadPoolExecutor(6) as pool: made = {f'B_{z:02X}': b for z, b in enumerate(pool.map(one, range(6)))}
     print('blocks', *(f'{len(b):,}' for b in made.values()), 'bytes')
+    if max(map(len, made.values())) > 120 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
     return made
 
 

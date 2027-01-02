@@ -13,7 +13,7 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { CAST = 240 * 1024, PICTURES = 231 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 73, MORE = 10, BLOCK = 116 * 1024 };
+enum { CAST = 240 * 1024, PICTURES = 231 * 1024 + 2 * CAST, PAGE = 4096, PAGES = 73, MORE = 12, BLOCK = 120 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
                 starts, sounds, songs, pads, late, wanted, streamed, song_wait, song_dropped; } volatile result ALIGNED;
@@ -221,6 +221,7 @@ void game_special(const struct special *s)
     memcpy(k->result, (void *)&result, sizeof result);
     memcpy(k->saved, game_saved, sizeof k->saved);
     memcpy(k->colours, game_colours, sizeof k->colours);
+    memcpy(k->held, game_held, sizeof game_held);
     memcpy(h->ram, game_ram, sizeof h->ram);
     h->kept_at = (uint32_t)&kept;
     h->kept_bytes = sizeof kept;
@@ -239,6 +240,7 @@ static int returned(void)
     memcpy((void *)&result, (void *)kept.result, sizeof result);
     memcpy(game_saved, (void *)kept.saved, sizeof kept.saved);
     memcpy(game_colours, (void *)kept.colours, sizeof kept.colours);
+    memcpy(game_held, (void *)kept.held, sizeof game_held);
     game_back(kept.passed);
     return 1;
 }

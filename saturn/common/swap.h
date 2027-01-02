@@ -10,7 +10,7 @@ struct kept {
     uint32_t magic;                                     /* whose turn it is */
     struct special special;
     uint32_t passed, tiles, frame, crc, result[32];     /* the last three for the checks */
-    uint8_t saved[512], colours[512];
+    uint8_t saved[512], colours[512], held[4];          /* held: the pads, read once more before the next frame */
 };
 /* Parts as in a program. The game's start clears all memory but its .data, so they go to places in there together with the program. */
 struct handover {
