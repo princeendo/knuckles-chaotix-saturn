@@ -52,15 +52,33 @@ def main():
     return bad
 
 
+def courses(run):
+    """All twelve, with Knuckles, and what differs with each other character. That is the same in every course."""
+    out, more = [], []
+    def made(course, who):
+        prepare('local/ju.32x', course, who, run/'course.bin')
+        return (run/'course.bin').read_bytes()
+    for n in range(12): out.append((n, made(n, 0)))
+    base = out[0][1]
+    for who in range(1, 8):
+        m, data = made(0, who), b''
+        differ = [i for i in range(0, len(m), 4) if m[i:i + 4] != base[i:i + 4]]
+        starts = [i for k, i in enumerate(differ) if not k or i - differ[k - 1] > 32]
+        for k, i in enumerate(starts):
+            end = max(d for d in differ if d >= i and (k + 1 == len(starts) or d < starts[k + 1])) + 4
+            data += struct.pack('>2I', 0x6000000 + i, end - i) + m[i:end]
+        more.append((f'I_{who:02X}', data + bytes(8)))
+        other = bytearray(out[11][1])
+        for i in differ: other[i:i + 4] = m[i:i + 4]
+        if bytes(other) != made(11, who): raise SystemExit(f'character {who} is not the same in course 11')
+    return out, more
+
+
 def live(run):
     """Right, left, a jump, pause and on again, then nothing until the course is over and starts again."""
     import json
     from disc import build, chevoz
-    courses = []
-    for n in range(12):
-        prepare('local/ju.32x', n, 0, run/'course.bin')
-        courses.append((n, (run/'course.bin').read_bytes()))
-    files, pads, at = media(run, courses), run/'pads.json', 1500
+    files, pads, at = media(run, *courses(run)), run/'pads.json', 1500
     steps = [(at, 0x7F, 0xFF), (at + 60, 0xBF, 0xFF), (at + 120, 0xFD, 0xFF), (at + 130, 0xFF, 0xFF), (at + 200, 0xF7, 0xFF), (at + 210, 0xFF, 0xFF), (at + 400, 0xF7, 0xFF), (at + 410, 0xFF, 0xFF)]
     pads.write_text(json.dumps([{'frame': f, 'set': {'peripheral1': 'pad', 'pad1a': a, 'pad1b': b}} for f, a, b in steps]))
     good = True

@@ -6,6 +6,7 @@
 #include "../common/music.h"
 #include "../common/disc.h"
 #include "../common/pad.h"
+#include "../common/swap.h"
 #include "../engine/game.h"
 #include "../engine/picture.h"
 
@@ -24,10 +25,11 @@ static uint8_t zone_code[BLOCK] __attribute__((aligned(2048), used));           
 static uint8_t zone_pages[PAGES * PAGE] ALIGNED, more_pages[MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
 static uint8_t rows[3][SECTORS(8192)] LOW;                                          /* pictures of the zone and the two characters */
 static struct art arts[1024] LOW;
-static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(65536)] LOW, effect[SECTORS(32768)] LOW;
+static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(32768)] LOW, effect[SECTORS(32768)] LOW;
 static struct layout hidden;                /* no 32X pictures, while they are not loaded */
 static int loading, wanted, playing = -1;   /* songs */
 static cpu_perf_t perf;
+static uint32_t frame, crc;                 /* passes, and a CRC over every 64th memory */
 static uint32_t last;                       /* field and time a pass began at */
 static uint16_t began;
 static uint8_t sector[PACK_SECTOR] LOW;
@@ -196,6 +198,51 @@ void game_enter(void)
     map(pictures, 1);
 }
 
+static volatile struct kept kept __attribute__((section(".data.kept")));
+/* The special stage is a program of its own, saturn/special. It comes back through main. */
+void game_special(const struct special *s)
+{
+    struct handover *h = HANDOVER;
+    uint32_t size;
+    quiet = 1;
+    music_mute(1);
+    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NONE);
+    *(volatile uint16_t *)0x25C00000 = 0x8000;          /* no sprites */
+    vdp2_scrn_back_color_set(VDP2_VRAM_ADDR(3, 0x1FFFE), RGB1555(1, 31, 31, 31));
+    vdp2_sync();
+    vdp2_sync_wait();
+    need(get("SPEC", -1, pictures, (uint8_t *)h - pictures, &size));
+    struct kept *k = &h->kept;
+    k->magic = TO_SPECIAL;
+    k->special = *s;
+    k->tiles = game_tiles;
+    k->frame = frame;
+    k->crc = crc;
+    memcpy(k->result, (void *)&result, sizeof result);
+    memcpy(k->saved, game_saved, sizeof k->saved);
+    memcpy(k->colours, game_colours, sizeof k->colours);
+    memcpy(h->ram, game_ram, sizeof h->ram);
+    h->kept_at = (uint32_t)&kept;
+    h->kept_bytes = sizeof kept;
+    h->ram_at = (uint32_t)game_ram;
+    h->ram_bytes = sizeof h->ram;
+    h->end[0] = h->end[1] = 0;
+    swap_run(pictures, 0);
+}
+
+static int returned(void)
+{
+    if (kept.magic != TO_GAME) return 0;
+    game_tiles = kept.tiles;
+    frame = kept.frame;
+    crc = kept.crc;
+    memcpy((void *)&result, (void *)kept.result, sizeof result);
+    memcpy(game_saved, (void *)kept.saved, sizeof kept.saved);
+    memcpy(game_colours, (void *)kept.colours, sizeof kept.colours);
+    game_back(kept.passed);
+    return 1;
+}
+
 /* The list of all pictures in memory, sorted by group and number. */
 static void gather(void)
 {
@@ -311,7 +358,6 @@ void user_init(void)
 /* The game has made a picture and its display list. */
 void game_frame(void)
 {
-    static uint32_t frame, crc;
     uint32_t handler = (uint32_t)game_ram[0xc033] << 16 | game_ram[0xc034] << 8 | game_ram[0xc035];
     int fresh = loading && (handler == CARD || handler == PLAY);
     if (fresh) loaded();
@@ -359,6 +405,7 @@ void main(void)
 {
     static uint32_t fad;
     uint32_t bytes, size = 0;
+    int back = returned();
     result.magic = 0x4B43504C;
     result.pal = *(volatile uint16_t *)VDP2(TVSTAT) & 1;
     result.status = PACK_IO;
@@ -376,7 +423,7 @@ void main(void)
     need(get("L_00", 0, layout, sizeof layout, NULL));
     hidden = *(const struct layout *)layout;
     picture_start(&hidden, arts, NULL, 0, pictures);
-    game_new(0x18, log ? log->zone : 0, log ? log->act : 1);
-    if (log) { game_ram[0xe039] = log->who[0]; game_ram[0xe03b] = log->who[1]; }
+    if (!back) game_new(0x18, log ? log->zone : 0, log ? log->act : 1);
+    if (log && !back) { game_ram[0xe039] = log->who[0]; game_ram[0xe03b] = log->who[1]; }
     game_run();
 }

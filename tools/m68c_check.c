@@ -138,6 +138,12 @@ static int roam(const u8 *end, size_t first) {
    and again at each title card. Every other pass must be equal.
    With ROAM=seed,frames nothing is compared: made-up buttons play on through all stages that follow. LOG as with FREE, for each frame. */
 static const u8 *recording; static size_t recorded, at; static unsigned frames, compared, equal, copied, roam_seed, roam_frames; static jmp_buf boot_end;
+/* WON=1: the special stage was won, by itself with every second seed. */
+void game_special(const struct special *s) {
+    printf("special stage: course %d, character %d, %d rings, pad %d\n",s->course,s->who,s->rings,s->pad);
+    game_back(getenv("WON") ? atoi(getenv("WON")) : roam_seed & 1);
+    F_883262();
+}
 static int phase = 2;                                       /* 1: a stage is loading, before its title card's second part. For tools/cover.py */
 void game_planes(void) {}
 void game_enter(void) { if (getenv("KEEP")) game_keep(atoi(getenv("KEEP"))); phase = 1; }

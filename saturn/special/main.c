@@ -7,6 +7,7 @@
 #include "../common/pack.h"
 #include "../common/music.h"
 #include "../common/pad.h"
+#include "../common/swap.h"
 #include "planes.h"
 
 #define VDP1REG(a) (*(volatile uint16_t *)(0x25D00000 + (a)))
@@ -21,6 +22,7 @@ static uint8_t directory[PACK_SECTOR] __attribute__((aligned(16)));
    Without it the pads are live, and one course follows the other. */
 static uint32_t test[PACK_SECTOR] __attribute__((aligned(16)));
 static const uint32_t *log;
+static int handed;                                      /* started by the game, which goes on after one course */
 static uint16_t colours[PACK_SECTOR / 2] __attribute__((aligned(16)));
 enum { THROUGH = 1, WON = 2 };
 static union { struct planes data; uint8_t sectors[41 * PACK_SECTOR]; } planes __attribute__((aligned(16)));
@@ -178,7 +180,7 @@ static uint32_t buttons(void)
 {
     static uint32_t held;
     smpc_peripheral_process();
-    uint32_t now = pad(1), fresh = now & ~held;
+    uint32_t now = pad(handed ? 1 + HANDOVER->kept.special.pad : 1), fresh = now & ~held;
     held = now;
     result.pads |= now;
     return now << 24 | fresh << 16 | (now & 4 ? 0xFF : now >> 3 & 1) << 8 | (now & 1 ? 0xFF : now >> 1 & 1);
@@ -208,11 +210,11 @@ __attribute__((used)) void special_wait(uint32_t count)
     *(uint32_t *)0x6003824 = 0;
     if (last) report();
     if (!ending) {
-        uint32_t send = log ? log[3 + result.pictures] : buttons();
+        uint32_t send = !log ? buttons() : result.pictures < PACK_SECTOR - 3 ? log[3 + result.pictures] : 0;
         memcpy(registers + 0x22, &send, 4);
         result.pictures++;
     }
-    if (!log) mirror();
+    if (!log || handed) mirror();
     side = made;
     begin();
     cpu_perf_clear(&perf);
@@ -497,11 +499,25 @@ __attribute__((used)) void special_page(void)
     for (const uint32_t *p = (const uint32_t *)page; p[0]; p += 2 + p[1] / 4) memcpy((void *)p[0], p + 2, p[1]);
     forget();                                           /* other pictures at the same addresses */
 }
+static void get(const char *name, uint32_t number, void *to, uint32_t space, uint32_t *size);
+/* Back to the game with the result. */
+static void leave(void)
+{
+    uint32_t size;
+    quiet = 1;
+    music_mute(1);
+    while (drawn != made) ;
+    get("GAME", ~0u, samples, sizeof samples, &size);
+    HANDOVER->kept.passed = *(volatile uint16_t *)RAW(won);
+    HANDOVER->kept.magic = TO_GAME;
+    swap_run(samples, HANDOVER);
+}
 /* The program comes back. What it did last it did on its own stack, which the next course replaces. */
 extern void special_restart(uint32_t course) __attribute__((noreturn));
 __attribute__((used)) void special_over(void)
 {
     result.over++;
+    if (handed) leave();
     if (log) report();
     uint32_t number = result.course;
     if (*(volatile uint16_t *)RAW(won) && ++number == 12) number = 6;       /* as at 927A16 */
@@ -603,6 +619,14 @@ __attribute__((used, noreturn)) void special_play(uint32_t number)
     result.course = number;
     get("P_00", number, colours, sizeof colours, NULL);
     get("C_00", number, (void *)0x6001000, 0x3F000, NULL);
+    if (handed) {
+        const struct special *s = &HANDOVER->kept.special;
+        if (s->who) {                                   /* course.py made them all with Knuckles. Place, bytes, data of what differs */
+            get("I_00", s->who, samples, sizeof samples, NULL);
+            for (const uint32_t *p = (const uint32_t *)samples; p[0]; p += 2 + p[1] / 4) memcpy(p[0] < 0x6040000 ? (void *)p[0] : (uint8_t *)colours + (p[0] - 0x6040000), p + 2, p[1]);
+        }
+        *(uint8_t *)0x6007DF0 = s->rings && s->rings < 200 ? s->rings : 200;
+    }
     for (int i = 0; i < 256; i++) ((volatile uint16_t *)RAW(registers + 0x200))[i] = colours[i];
     *(volatile uint16_t *)RAW(won) = 0;
     special_blank = 0x6001280;
@@ -633,6 +657,8 @@ void main(void)
     uint32_t bytes;
     result.magic = 0x4B435350;
     result.pal = *(volatile uint16_t *)VDP2(TVSTAT) & 1;
+    handed = HANDOVER->kept.magic == TO_SPECIAL;
+    HANDOVER->kept.magic = 0;
     disc_init();
     cpu_perf_init();                                    /* after disc_init: the other way round its interrupt was not counted */
     music_init();
@@ -670,5 +696,5 @@ void main(void)
     *(volatile uint32_t *)0x25FE0090 = 4;               /* lines after the blank */
     *(volatile uint32_t *)0x25FE0098 = 1;
     scu_ic_mask_chg(~(SCU_IC_MASK_SPRITE_END | SCU_IC_MASK_TIMER_0), 0);
-    special_play(log ? log[1] : 0);
+    special_play(handed ? HANDOVER->kept.special.course : log ? log[1] : 0);
 }

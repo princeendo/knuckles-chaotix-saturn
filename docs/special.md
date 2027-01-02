@@ -20,8 +20,16 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 4. [x] Polygons and sprites with VDP1, and the planes behind with line and column scroll, `saturn/special/planes.c`.
 5. [x] Live pads, and the sounds that the program asks for in 0x4020: `tools/tunnel.py --live`, disc in `build/special-any`.
 6. [x] All courses, 0 to 11, equal to the host in Chevoz and Mednafen. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are the same courses with line walls, closed outlines at 0x6004ABC, which are VDP1 lines here (done).
-7. [ ] Two players. Only one of them plays here: the 68000 sends the pad of whoever entered (0x885B3E), so this is a choice of pad and character and comes with step 8.
-8. [ ] The way in and out. The end of a course works: fade, and the page after a won course. The game program fills the memory that the special stage needs, so this stays a program of its own that is swapped in from the disc, with the game's 64 KB of work memory kept in low memory. The 68000 program of the mode is at 0x885850 and is small: it is written by hand here.
+7. [x] Two players. Only one of them plays here: whoever touched the ring, with their own pad (0x885B3E).
+8. [x] The way in and out: `tools/play.py --ring`. In the emulators. Open: a partner with a pad of their own going in, and the time the disc needs.
+
+## The way in and out
+
+- **The ring:** with 50 rings or more when the goal sign of an act comes into view, a big ring is 96 above it (0x890610). Zone 2 also wants bit 5 of FFC21D. Touching it leads through 0x891020 to 0x885850.
+- **What goes in:** the course (FFE01A), the character (FFE048), the rings (FFE008, at most 200, 0 counts as 200: one byte at 0x6007DF0) and the pad of the character's control block. What another character changes is 63 to 71 KB and the same in every course, so the disc has twelve courses with Knuckles and seven lists of differences.
+- **What comes out:** won or not. A won course counts up FFE01A and is worth 50,000 points from course 6 on. Then the game goes on at 0x885BF0, which is its own code again. `F_885850` in saturn/engine/game.c is written by hand; compared with the original's, memory differs at the start of the next stage only in scratch areas and by one count of the frame counter.
+- **Two programs** (saturn/common/swap.h): each is in the other's pack without its zeros, game 441 KB, special stage 67 KB. It is read to low work RAM, and a small routine there copies it over the running one and starts it. The game's memory waits at 0x2E8000. On the way back it is copied into the game's .data, because the game's start clears all its other memory, and video memory as well.
+- **Traps:** Janus reads code for low work RAM from LWRAM.BIN, which a disc has only once. It also watches the end of its stack with the break controller: that must be off before the copy, or the next program stops with "User break" (seen in Chevoz, Mednafen does not show it).
 
 ## Sounds, pads and the end
 

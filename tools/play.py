@@ -2,6 +2,7 @@
 """Builds saturn/play, all stages and the World Entrance through the game's own main loop, with live pads and sound, and checks it with made-up buttons.
 
 Usage: JANUS_ROOT=... uv run --no-project --with numpy python tools/play.py [frames [seed]] [--pal]
+--ring [ZONE ...]: instead the way into the special stage and back, in act 1 of these zones.
 Needs build/m68c_check, build/hit/zone0.txt to zone5.txt (tools/cover.py zoneN boot-N1 ... boot-N5), build/music, and for STATES recordings made with
 SCENE=1700 python3 tools/tours.py act-01 act-11 ... and SCENE=2600 python3 tools/starts.py end (docs/engine.md). The playable disc is build/play-any,
 or -ntsc and -pal."""
@@ -18,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from audio import RATE, load
 from bank import compare as match, effects, song
-from disc import build, chevoz, mednafen, symbol, tools
+from disc import build, chevoz, image, mednafen, symbol, tools
 from engine import DISPLAY, art, placed, sizes, layout, page, pages, translate
 from pack import pack
 from scene import Genesis, Mars, chunks
@@ -115,19 +116,33 @@ def blocks(d):
     return made
 
 
-def disc(items, region, log=None):
-    media = OUT/'media'
+def disc(items, region, log=None, won=0):
+    """Both programs, each with the other one in its pack. With log the special stage has recorded buttons too, and won is its result."""
+    import tunnel
+    media, run = OUT/'media', Path('build/x2').resolve()
     media.mkdir(exist_ok=True)
-    def made(more):
-        (media/'PLAY.PAK').write_bytes(pack(list((items | more).items()) + ([('TEST', log)] if log else []), SLOT))
+    if not disc.courses: disc.courses = tunnel.courses(run)
+    pads = [int(line, 16) for line in (run/'pads.txt').read_text().split()]
+    test = [('TEST', struct.pack(f'>{len(pads) + 3}I', 1 << 30, 0, 1 | won << 1, *pads))] if log else []
+    special = image(build('special', region, MEDIA=tunnel.media(run, disc.courses[0], disc.courses[1] + test)), 'special')
+    def made(more, game=b'-'):
+        (media/'PLAY.PAK').write_bytes(pack(list((items | {'SPEC': special} | more).items()) + ([('TEST', log)] if log else []), SLOT))
+        (media/'SPECIAL.PAK').write_bytes(tunnel.media(run, disc.courses[0], [*disc.courses[1], *test, ('GAME', game)]).joinpath('SPECIAL.PAK').read_bytes())
         return build('play', region, MEDIA=media, CODE=OUT/'code.c')
-    return made(blocks(made({})))               # the program first, the blocks call into it
+    more = blocks(made({}))                     # the program first, the blocks call into it
+    d = made(more)
+    game = image(d, 'play')
+    print(f'programs to start: game {len(game):,}, special stage {len(special):,} bytes')
+    return made(more, game)
 
 
-def host(passes, seed, zone=0, act=1, who='10,8', goal=(0, 0)):
+disc.courses = None
+
+
+def host(passes, seed, zone=0, act=1, who='10,8', goal=(0, 0), won=0):
     """Made-up buttons for both pads, and the CRC of the memory they lead to."""
     print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
-                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', GOAL='{},{}'.format(*goal), ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', GOAL='{},{}'.format(*goal), WON=str(won), ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
     log = (OUT/'log').read_bytes()
     return struct.pack('>I', passes) + log[-4:] + bytes([zone, act, *(int(w, 16) for w in who.split(','))]) + struct.pack('>2H', *goal) + log[:-4], int.from_bytes(log[-4:], 'big')
 
@@ -161,7 +176,23 @@ def live(d):
     return not r['status'] and r['pads'] == 0x2804 and not r['lost_count']
 
 
+RINGS = (36960, 520), (37952, 868), (35008, 360), (35616, 484), (36708, 520)       # the special stage's ring in act 1 of each zone, see game_goal
+
+
+def ring(items, zone, won):
+    """Through the ring into the special stage, recorded buttons there until course 4 is over, and on in the World Entrance."""
+    passes = 2600
+    log, crc = host(passes, 1, zone, goal=RINGS[zone], won=won)
+    d = disc(items, 'ntsc', log, won)
+    name = f'zone {zone}, special stage {"won" if won else "lost"}'
+    good = report(f'{name}, Chevoz', chevoz(d, 'play', 9000, '--png', OUT/f'ring-{zone}{won}.png'), passes, crc)[0]
+    return report(f'{name}, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 190), passes, crc)[0] and good
+
+
 def main():
+    if '--ring' in sys.argv:
+        items = make()
+        return not all([ring(items, z, z & 1) for z in map(int, sys.argv[sys.argv.index('--ring') + 1:] or '01234')])
     numbers = [int(a) for a in sys.argv[1:] if a != '--pal']
     passes, seed = numbers + [3000, 1][len(numbers):]
     items, good = make(), True

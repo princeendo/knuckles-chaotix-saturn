@@ -5,6 +5,7 @@ Usage: python3 tools/cover.py OUT recording ... [--seeds N] [--passes N]    e.g.
 Runs each recording (made by tools/tours.py) and then made-up buttons from its start. Routines that are missing are added to build/m68c.seeds,
 everything is translated again, and it repeats. The result is build/hit/OUT.txt: F and a routine (M if it only runs while a stage loads), D and an address of data, L for data that is only read while a stage loads,
 G for a group of pictures that a stage draws, H for one of the World Entrance.
+--add NAME ...: instead adds other results to OUT, with their routines as M, because an act's end runs rarely and may be slower.
 A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0."""
 import argparse
 import os
@@ -67,9 +68,18 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('out')
     p.add_argument('recordings', nargs='+')
+    p.add_argument('--add', action='store_true')
     p.add_argument('--seeds', type=int, default=24)
     p.add_argument('--passes', type=int, default=20000)
     a = p.parse_args()
+    if a.add:
+        lines = lambda name: (HIT/f'{name}.txt').read_text().splitlines()
+        have = set(lines(a.out))
+        for l in set().union(*map(lines, a.recordings)):
+            if l[0] == 'F' and l not in have: l = 'M' + l[1:]
+            have.add(l)
+        (HIT/f'{a.out}.txt').write_text('\n'.join(sorted(have)) + '\n')
+        return
     jobs = [(name, env) for name in a.recordings for env in
             ([] if name.startswith('boot-') else [{}, {'PLAYERS': '1'}]) +
             [dict({'GOAL': name.partition('@')[2], 'BOOT': f'18,{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)]} if name.startswith('boot-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]

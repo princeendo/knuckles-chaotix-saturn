@@ -2,7 +2,11 @@
 #include <string.h>
 #include "game.h"
 struct cpu cpu; M68C_MEMORY
-u8 game_ram[65536] __attribute__((aligned(16))), game_held[2], game_colours[512] __attribute__((aligned(4)));
+#ifdef __sh__
+__attribute__((section(".data.kept")))                /* not cleared at the start, see saturn/common/swap.h */
+#endif
+u8 game_ram[65536] __attribute__((aligned(16)));
+u8 game_held[2], game_colours[512] __attribute__((aligned(4)));
 int game_late, game_left;
 static jmp_buf stage;
 u32 game_lost, game_lost_count;
@@ -58,6 +62,38 @@ void F_ff0200(void)
     cpu.a[7] += 4;
 }
 
+/* The special stage. The original runs its loop at 885B22 while the SH-2 plays, here another program does that, and what it only unpacks for the
+   Genesis planes stays out. The random numbers are taken as there. */
+void F_885850(void)
+{
+    u8 *r = game_ram;
+    for (int i = 0; i < 3; i++) {
+        unsigned n = -(5 * get16(r+0xfce4) + 1);
+        put16(r+0xfce4,n);
+    }
+    put16(r+0xdfdc,0x40);                               /* width of the planes, stays for the next mode */
+    /* Whoever touched the ring plays, with the pad of their control block. A partner without one leaves it to the leader. */
+    const u8 *block = r + (get16(r+0xe048) != get16(r+0xe038) && !(r[0xe05c] & 0x80) ? 0xe05c : 0xe04c);
+    struct special s = {get16(r+0xe01a), r[0xe049] >> 2 & 7, get16(r+0xe008), block[0] >> 4 & 1};
+    game_special(&s);
+}
+
+/* On with the game after it, at 927A0E and 885BF0. From course 6 on a won course is worth 50,000 points. */
+static int again = -1;
+void game_back(int won) { again = won; }
+static void special_back(void)
+{
+    u8 *r = game_ram;
+    if (again) {
+        unsigned n = get16(r+0xe01a) + 1;
+        if (n >= 12) n = 6;
+        if (n >= 6) { u32 points = (get16(r+0xe00a) << 16 | get16(r+0xe00c)) + 50000; put16(r+0xe00a,points >> 16); put16(r+0xe00c,points); }
+        put16(r+0xe01a,n);
+    }
+    again = -1;
+    dispatch(0x885bf0);
+}
+
 /* The interrupt at 884D58 */
 static void interrupt(void)
 {
@@ -94,7 +130,8 @@ void game_wait(void)
 }
 
 /* About as many tiles as the original draws in a frame. Counted, not timed, so that the memory is the same everywhere. */
-void game_poll(void) { static unsigned tiles; if (++tiles % 10 == 0) game_wait(); }
+u32 game_tiles;
+void game_poll(void) { if (++game_tiles % 10 == 0) game_wait(); }
 
 void game_new(unsigned mode, unsigned zone, unsigned act)
 {
@@ -109,6 +146,7 @@ void game_keep(int only)
 {
     u8 *r = game_ram;
     unsigned zone = get16(r+0xdff2);
+    if (again >= 0) return;
     if ((get16(r+0xdfde) & 0x78) != 0x18) { put16(r+0xdfde,0x18); put16(r+0xdfe0,0); put16(r+0xdff2,7); put16(r+0xdff4,0); }
     else if (only >= 0 && zone != only && zone != 7) {
         unsigned act = only < 5 ? r[0xdffe + only] : 1;
@@ -123,6 +161,7 @@ void game_run(void)
         game_left = 0;
         cpu.a[7] = 0xffff0000 + STACK;
         game_enter();
+        if (again >= 0) special_back();
         dispatch(R32(0x883272 + (get16(game_ram + 0xdfde) & 0x78)));
     }
 }
@@ -152,6 +191,12 @@ void game_objects(void)
 
 void game_goal(u32 pass, u32 x, u32 y)
 {
+    if (x & 0x8000 && pass < 1180) {                    /* enough rings for the special stage, and its course 4 */
+        put16(game_ram + 0xe008,60);
+        if (get16(game_ram + 0xdff2) == 2) game_ram[0xc21d] |= 0x20;      /* zone 2 asks for more */
+        if (pass == 1) put16(game_ram + 0xe01a,4);
+    }
+    x &= 0x7fff;
     if (!x || pass < 500 || pass > 1180) return;
     for (int i = 0; i < 2; i++) {
         u8 *p = game_ram + get16(game_ram + 0xe034 + 2 * i);

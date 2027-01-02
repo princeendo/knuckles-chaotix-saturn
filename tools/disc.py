@@ -1,5 +1,6 @@
 """Build a Saturn test disc for one region, run it, and return the program's big-endian `result` struct."""
 import os
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -26,6 +27,16 @@ def build(name, region, **defines):
     with (d/'symbols.txt').open('w') as f:
         subprocess.run(['sh2eb-elf-nm', d/f'{name}.elf'], env=env, check=True, stdout=f)
     return d
+
+def image(d, name):
+    """The program for swap_run of saturn/common/swap.h, without its long runs of zeros."""
+    data, start = (d/f'{name}.bin').read_bytes(), symbol('start', d/'symbols.txt') + 0x6000000
+    data += bytes(-len(data) % 4)
+    out, at, runs = struct.pack('>2I', start, len(data)), 0, [*re.finditer(rb'(?:\0{4}){64,}', data)]
+    for a, b in [(m.start() + 3 & ~3, m.end() & ~3) for m in runs] + [(len(data), len(data))]:
+        if a > at: out += struct.pack('>2I', start + at, a - at) + data[at:a]
+        at = b
+    return out + bytes(8)
 
 def chevoz(d, name, frames, *options):
     """NTSC only: chevoz_headless 0.1.0 runs every disc as NTSC. The program mirrors result to VDP2 VRAM 0x7F000."""

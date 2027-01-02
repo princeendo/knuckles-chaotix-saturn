@@ -95,8 +95,8 @@ def picture(here, rom):
 def translate(out, *hits):
     """The routines of each set of hits (lines of tools/cover.py) to out/code.c, and for more than one also to out/code-0.c and so on."""
     for n, h in enumerate(hits): (out/f'only-{n}').write_text(''.join(f'{l[2:]}\n' for l in sorted(h) if l[0] in 'FM'))
-    busy = {l[2:] for h in hits for l in h if l[0] == 'F'}
-    (out/'slow').write_text(''.join(f'{a}\n' for a in sorted({l[2:] for h in hits for l in h if l[0] == 'M'} - busy)))
+    times = lambda kind, a: sum(f'{kind} {a}' in h for h in hits)
+    (out/'slow').write_text(''.join(f'{a}\n' for a in sorted({l[2:] for h in hits for l in h if l[0] == 'M'}) if not times('F', a) or times('F', a) == 1 and times('M', a) > 2))      # one zone alone does not make it busy
     env = {'ONLY': str(out/'only-0')} if len(hits) == 1 else {'ZONES': ' '.join(str(out/f'only-{n}') for n in range(len(hits))), 'SLOW': str(out/'slow')}
     subprocess.run(['uv', 'run', '-q', '--offline', '--no-project', '--with', 'capstone', '--python', '3.12', 'python', 'tools/m68c.py', 'local/ju.32x', out/'code.c',
                     *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, **env), check=True, stdout=subprocess.DEVNULL)
