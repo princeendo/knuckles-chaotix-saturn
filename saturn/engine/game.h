@@ -11,6 +11,7 @@ enum { GAME_PARTS = 17 };                               /* calls in a pass, for 
 extern int game_left;                                   /* the stage ended or starts again, its mode is at DFDE. Load before the next pass */
 extern u32 game_tiles;                                   /* unpacked so far, see game_poll */
 extern u8 game_saved[2][256];                            /* the cartridge's saved games, two copies */
+void game_pause(int on);                                /* given by the program: the sound stops, or goes on */
 void game_sound(int number);                            /* given by the program: a request, songs below 2A, effects above */
 void game_list(u32 a, u32 v);                           /* given by the program: a word for the 32X display list port */
 void game_special(const struct special *s);             /* given by the program: plays the special stage. Once it is over, game_back and then game_run */

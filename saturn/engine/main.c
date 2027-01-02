@@ -25,6 +25,7 @@ static uint32_t crc(uint32_t c, uint32_t v) { return c >> 8 ^ table[(c ^ v) & 25
 #define CELLS ((volatile uint16_t *)0x25E00000)
 void game_list(u32 a, u32 v) { picture_list(a, v); }
 void game_sound(int number) { (void)number; }
+void game_pause(int on) { (void)on; }
 /* Only for game_run, which this program does not use. */
 void game_enter(void) {}
 void game_frame(void) {}

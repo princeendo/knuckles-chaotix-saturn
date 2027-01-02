@@ -96,7 +96,7 @@ static void stream(const u8 *from, u32 words)
 static const u8 *source, *source_end;
 static void turn_page(void)                                 /* cpu.a[0]: where source_end is for the game */
 {
-    u32 a = cpu.a[0] & 0xffffff, n = 4096 - (a & 4095);
+    u32 a = cpu.a[0] & 0xffffff, n = 2048 - (a & 2047);
     R8(a);                                                  /* so that tools/cover.py notes the page */
     source = IS_RAM(a) ? work_ram + (a & 0xffff) : rom_ptr(a);
     source_end = source + n;

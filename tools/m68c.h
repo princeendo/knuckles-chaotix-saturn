@@ -20,9 +20,9 @@ void dispatch(u32 a);
 struct block { u32 count; struct { u32 at; void (*run)(void); } routine[]; };        /* sorted */
 extern const struct block *game_block;  /* routines of the zone that is loaded, saturn/play */
 
-#ifdef M68C_PAGES                       /* only the 4 KiB pages in use are in memory */
-extern const u8 *game_page[0x180];
-static inline const u8 *rom_ptr(u32 a) { return game_page[(a - 0x880000) >> 12] + (a & 4095); }
+#ifdef M68C_PAGES                       /* only the 2 KiB pages in use are in memory */
+extern const u8 *game_page[0x300];
+static inline const u8 *rom_ptr(u32 a) { return game_page[(a - 0x880000) >> 11] + (a & 2047); }
 #else
 static inline const u8 *rom_ptr(u32 a) { return game_rom + (a < 0x900000 ? a - 0x880000 : a - 0x700000); }
 #endif
@@ -72,8 +72,8 @@ extern void R8q(void), R16q(void), R32q(void), W8q(void), W16q(void), W32q(void)
     "10: mov.l 11f,r0\n add r4,r0\n extu.w r0,r1\n cmp/eq r0,r1\n bf 5f\n mov.l 12f,r1\n bra 0b\n nop\n" \
     "5: mov.l r2,@-r15\n mov.l r3,@-r15\n mov.l r4,@-r15\n mov.l r5,@-r15\n mov.l r6,@-r15\n mov.l r7,@-r15\n sts.l pr,@-r15\n" \
     " mov.l 6f,r0\n jsr @r0\n nop\n lds.l @r15+,pr\n mov.l @r15+,r7\n mov.l @r15+,r6\n mov.l @r15+,r5\n mov.l @r15+,r4\n mov.l @r15+,r3\n rts\n mov.l @r15+,r2\n" \
-    ".align 2\n6: .long _" #name "c\n8: .long 0xfffeffff\n9: .long _work_ram+0x10000\n1: .long -0x880000\n2: .long 0x180000\n3: .long _game_page\n4: .word 4095\n.align 2\n11: .long -0xff0000\n12: .long _work_ram\n"
-#define PAGED "7: mov.l 1f,r0\n mov.l 2f,r1\n add r4,r0\n cmp/hs r1,r0\n bt 10f\n shlr8 r0\n shlr2 r0\n mov #-4,r1\n and r1,r0\n mov.l 3f,r1\n mov.l @(r0,r1),r1\n mov.w 4f,r0\n and r4,r0\n"
+    ".align 2\n6: .long _" #name "c\n8: .long 0xfffeffff\n9: .long _work_ram+0x10000\n1: .long -0x880000\n2: .long 0x180000\n3: .long _game_page\n4: .word 2047\n.align 2\n11: .long -0xff0000\n12: .long _work_ram\n"
+#define PAGED "7: mov.l 1f,r0\n mov.l 2f,r1\n add r4,r0\n cmp/hs r1,r0\n bt 10f\n shlr8 r0\n shlr r0\n mov #-4,r1\n and r1,r0\n mov.l 3f,r1\n mov.l @(r0,r1),r1\n mov.w 4f,r0\n and r4,r0\n"
 #define M68C_FAST __asm__(".text\n" \
     FAST(R8, " mov.b @(r0,r4),r0\n rts\n extu.b r0,r0\n", PAGED "0: mov.b @(r0,r1),r0\n rts\n extu.b r0,r0\n") \
     FAST(R16, " mov.w @(r0,r4),r0\n rts\n extu.w r0,r0\n", PAGED "0: mov.w @(r0,r1),r0\n rts\n extu.w r0,r0\n") \

@@ -102,8 +102,8 @@ def translate(out, *hits):
                     *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, **env), check=True, stdout=subprocess.DEVNULL)
 
 
-def pages(hits, kinds): return sorted({int(l[2:], 16) - 0x880000 >> 12 for l in hits if l[0] in kinds})
-def page(rom, p): return rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096]
+def pages(hits, kinds): return sorted({int(l[2:], 16) - 0x880000 >> 11 for l in hits if l[0] in kinds})
+def page(rom, p): return rom[p << 11 if p < 0x100 else (p << 11) + 0x180000:][:2048]
 
 
 def code(out, rom, *names):
@@ -112,7 +112,7 @@ def code(out, rom, *names):
     translate(out, hits)
     used = pages(hits, 'D')
     (out/'pages.bin').write_bytes(b''.join(page(rom, p) for p in used))
-    table = '\n'.join(f'.long pages + {used.index(p) * 4096}' if p in used else '.long 0' for p in range(0x180))
+    table = '\n'.join(f'.long pages + {used.index(p) * 2048}' if p in used else '.long 0' for p in range(0x300))
     return f'.align 4\npages: .incbin "{(out/"pages.bin").resolve()}"\n.global game_page, _game_page\n.align 4\ngame_page:\n_game_page:\n{table}\n'
 
 

@@ -1,0 +1,33 @@
+# Around the stages: logo, title, menus, demos, credits
+
+Plan for G1 to G6. The original's own code runs translated here too, like the stages (docs/engine.md).
+
+## What is known (host, 2027-01-02)
+
+`BOOT=0,0,1 ROAM=seed,passes START=n build/m68c_check local/ju.32x /dev/null /dev/null` starts at the SEGA screen and goes on by itself. `tools/cover.py front mode-0 mode-8 ...` lists what each mode needs: 823 routines, 111 pages of 2 KB, 222 more that only loading reads. No screen was looked at yet, and nothing is compared with the original.
+
+| From | To | When |
+|---|---|---|
+| 0x00 SEGA screen | 0x08 title | after 339 passes, earlier with Start |
+| 0x08 title | 0x38 demo | after 1,399 passes without a button |
+| 0x38 demo, zone 3 act 2, then zone 0 act 3 | 0x00 | after 2,311 passes, or Start |
+| 0x08 title | 0x60 save slots | its first entry with Start |
+| 0x08 title | 0x68 training stage choice | another entry |
+| 0x08 title | 0x40, not identified | another entry |
+| 0x60 save slots | 0x58, zone 6 | a new game begins with the stages of zone 6 |
+| 0x68 training | 0x48 player select, then a stage of zone 5 | |
+| 0x48 player select | 0x18 stage | |
+| 0x70 | the World Entrance, then a stage | |
+| 0x28 credits | runs on for 6,000 passes | |
+
+Open on the host: routine 8878C2, which mode 0x40 calls in its sub-mode 6, is not translated. Mode 0x30, the debug stage select, waits for something that never comes.
+
+## Steps
+
+1. [x] All modes run on the host without a missing routine, except the two above.
+2. [ ] Compare with recordings of the original: SEGA screen, title, a demo, each menu, credits. Memory first, then pictures. A demo must play out the same.
+3. [ ] What the host's list says must fit: a block of code, data pages and pictures for the front, loaded like a zone.
+4. [ ] `game_keep` lets the modes through, and `saturn/play` loads the front, a demo's zone, and zone 6.
+5. [ ] On the Saturn from the SEGA screen to a stage and back to the title, in two emulators, memory equal to the host's.
+6. [ ] Saving: what F_ff0200 keeps in memory goes to backup memory (G7).
+7. [ ] Credits and both endings (G6). The final boss before them is S9.

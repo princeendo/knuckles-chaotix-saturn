@@ -28,6 +28,7 @@ void io_write(u32 a, u32 v, int size)
     if (a - 0xc00000 < 8) video_port(a,v,size);
     else if (a - 0xa15200 < 512) { if (size == 1) game_colours[a & 511] = v; else put16(game_colours + (a & 511),v); }
     else if (a - 0xa01c0a < 3 && v && size == 1) { if (v >= 0x2a || a == 0xa01c0c) game_sound(v); }     /* a song is written three times */
+    else if (a == 0xa01c10 && size == 1) game_pause(v == 1);
     else if (a == 0xa15112 || a == 0xa15110) game_list(a,v);
     else if (size == 1 && (a == 0xa10003 || a == 0xa10005)) pad_select[a == 0xa10005] = v >> 6 & 1;
 }
@@ -172,7 +173,7 @@ void game_players(void)
     u8 *r = game_ram;
     if (game_left || setjmp(stage)) return;
     call(7,0x890438);
-    /* shortcut: Start does nothing, because the pause waits for interrupts. Needs a pause of our own (E4). */
+    /* shortcut: no pause here, for the recordings that are stepped pass by pass. In the whole loop (game_run) the translated pause works. */
     if (!((r[0xc13d] | r[0xc14d]) & 0x80)) call(8,0x884dac);
     call(9,0x8910ba);
     call(10,0x889c10);

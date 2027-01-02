@@ -83,7 +83,8 @@ def pictures(rom, hits):
         items[f'T_{n:02X}'] = bytes(c and (c - 18) & 255 for c in pics)
     cast = sorted((-(-len(items[f'T_{n:02X}']) // 2048) * 2048 for n in range(8)), reverse=True)
     for z in STATES:
-        if len(items[f'A_{z:02X}']) > 8192 or sum(len(items.get(f'{k}_{z:02X}', b'')) for k in 'PCX') + 2047 + cast[0] + cast[1] > 698 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c')
+        need = sum(len(items.get(f'{k}_{z:02X}', b'')) for k in 'PCX') + 2047 + cast[0] + cast[1]
+        if len(items[f'A_{z:02X}']) > 8192 or need > 704 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c: {need:,} bytes')
     print('characters', *(f'{len(items[f"T_{n:02X}"]):,}' for n in range(8)), 'bytes')
     return items
 
@@ -97,23 +98,37 @@ def sound(what, make):
     return pickle.loads(kept.read_bytes())
 
 
+def near(hits, room):
+    """The pages that the hits need, and as many of those next to them as fit, nearest first: something a cover run did not reach may lie there."""
+    used = pages(hits, 'D')
+    lines = sorted(int(l[2:], 16) - 0x880000 for l in hits if l[0] == 'D')
+    far = {}
+    for a in lines:
+        for p, d in ((a // 2048 - 1, a % 2048), (a // 2048 + 1, 2032 - a % 2048)):
+            if 0 <= p < 0x300: far[p] = min(d, far.get(p, d))
+    return used, sorted(far.keys() - set(used), key=lambda p: (far[p], p))[:max(room - len(used), 0)]
+
+
 def make():
     OUT.mkdir(parents=True, exist_ok=True)
     rom, items = Path('local/ju.32x').read_bytes(), {}
     hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in (0, 1, 2, 3, 4, 5)] + [set(Path('build/hit/bonus.txt').read_text().splitlines())]
-    for z, h in enumerate(hits[:5]): items[f'R_{z:02X}'] = paged(rom, sorted(set(pages(Path(f'build/hit/bonus{z}.txt').read_text().splitlines(), 'R')) - set(pages(h, 'D'))))      # what the way back from the bonus stage reads
+    loaded = [near(h, 124 + 24) for h in hits[:6]]                             # PAGES and MORE in saturn/play/main.c
+    for z, h in enumerate(hits[:5]): items[f'R_{z:02X}'] = paged(rom, sorted(set(pages(Path(f'build/hit/bonus{z}.txt').read_text().splitlines(), 'R')) - set(sum(loaded[z], []))))      # what the way back from the bonus stage reads
     items |= pictures(rom, hits)
     with open('build/music/songs.csv') as f: rows = {r[0]: r for r in csv.reader(f)}
     for n in SONGS: items[f'W_{n.upper()}'], items[f'N_{n.upper()}'] = sound(f'song-{n}', lambda: song(n, *map(int, rows[n][1:])))[:2]
     items['HEAD'] = struct.pack('>42I', *(sound(f'song-{n}', None)[2]['head'] if n in SONGS else 0 for n in (f'{i:02x}' for i in range(42))))
     items['FX_W'], items['FX_D'] = sound('effects', lambda: effects()[:2])
     translate(OUT, *hits)
-    items['G_0B'] = paged(rom, pages(hits.pop(), 'D'))
+    items['G_0B'] = paged(rom, sum(near(hits.pop(), 33), []))
     if len(items['P_0B']) > 102 * 1024 or len(items['G_0B']) > 68 * 1024: raise SystemExit('the bonus stage is too large for its places in saturn/play/main.c')
     for z, h in enumerate(hits):
-        items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, pages(h, 'D')[:68]), paged(rom, pages(h, 'D')[68:])      # PAGES in saturn/play/main.c
-        if len(pages(h, 'D')) > 68 + 15: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
-        items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(pages(h, 'D'))))
+        all_pages = sum(loaded[z], [])
+        items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, all_pages[:124]), paged(rom, all_pages[124:])
+        print(f'zone {z}: {len(loaded[z][0])} pages and {len(loaded[z][1])} next to them')
+        if len(all_pages) > 124 + 24: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
+        items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(all_pages)))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
     return items
 
@@ -130,7 +145,7 @@ def blocks(d):
         return (OUT/f'block-{z}.bin').read_bytes()
     with ThreadPoolExecutor(6) as pool: made = {f'B_{z if z < 6 else 11:02X}': b for z, b in enumerate(pool.map(one, range(7)))}      # the last is the bonus stage's, at BONUS_CODE in saturn/play/main.c
     print('blocks', *(f'{len(b):,}' for b in made.values()), 'bytes')
-    if max(map(len, made.values())) > 136 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
+    if max(map(len, made.values())) > 146 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
     return made
 
 
@@ -157,10 +172,10 @@ def disc(items, region, log=None, won=0):
 disc.courses = None
 
 
-def host(passes, seed, zone=0, act=1, who='10,8', goal=(0, 0), won=0):
+def host(passes, seed, zone=0, act=1, who='10,8', goal=(0, 0), won=0, start=0):
     """Made-up buttons for both pads, and the CRC of the memory they lead to."""
     print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
-                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', GOAL='{},{}'.format(*goal), WON=str(won), ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+                         env=dict(os.environ, BOOT=f'18,{zone},{act}', PAIR=who, KEEP='-1', GOAL='{},{}'.format(*goal), WON=str(won), START=str(start), ROAM=f'{seed},{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
     log = (OUT/'log').read_bytes()
     return struct.pack('>I', passes) + log[-4:] + bytes([zone, act, *(int(w, 16) for w in who.split(','))]) + struct.pack('>2H', *goal) + log[:-4], int.from_bytes(log[-4:], 'big')
 
@@ -229,7 +244,18 @@ def boss(items, zone, passes=1700):
     return report(f'zone {zone}, boss, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
 
 
+def pause(items, zone, passes=1700):
+    """Start every 97 passes, so half of them are a pause. It ends in one, for the picture."""
+    log, crc = host(passes, 3, zone, start=97)
+    d = disc(items, 'ntsc', log)
+    good = report(f'zone {zone}, pauses, Chevoz', chevoz(d, 'play', passes + 2400, '--png', OUT/f'pause-{zone}.png', '--audio', OUT/'pause.wav'), passes, crc)[0]
+    return report(f'zone {zone}, pauses, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
+
+
 def main():
+    if '--pause' in sys.argv:
+        items = make()
+        return not all([pause(items, z) for z in map(int, sys.argv[sys.argv.index('--pause') + 1:] or '01234')])
     if '--boss' in sys.argv:
         items = make()
         return not all([boss(items, z) for z in map(int, sys.argv[sys.argv.index('--boss') + 1:] or '01234')])

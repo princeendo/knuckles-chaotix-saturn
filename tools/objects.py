@@ -27,15 +27,15 @@ def main():
                     *Path('build/m68c.seeds').read_text().split()], env=dict(os.environ, ONLY=str(OUT/'only')), check=True, stdout=subprocess.DEVNULL)
     if os.environ.get('HAND'):          # HAND=894788 takes saturn/objects/box.c in place of the machine-made routine
         with (OUT/'code.c').open('a') as f: f.write(f'#include "{Path("saturn/objects/box.c").resolve()}"\n')
-    pages = sorted({int(a, 16) - 0x880000 >> 12 for k, a in hits if k == 'D'})
+    pages = sorted({int(a, 16) - 0x880000 >> 11 for k, a in hits if k == 'D'})
     with open(f'build/m-{capture}/mid.bin', 'rb') as f:
         states = []
         for n in range(STATES):
             f.seek((first + n * step) * RECORD)
             states.append(swap(f.read(RECORD)[4:]))
     (OUT/'states.bin').write_bytes(b''.join(states))
-    (OUT/'pages.bin').write_bytes(b''.join(rom[p << 12 if p < 0x80 else (p << 12) + 0x180000:][:4096] for p in pages))
-    table = '\n'.join(f'.long pages + {pages.index(p) * 4096}' if p in pages else '.long 0' for p in range(0x180))
+    (OUT/'pages.bin').write_bytes(b''.join(rom[p << 11 if p < 0x100 else (p << 11) + 0x180000:][:2048] for p in pages))
+    table = '\n'.join(f'.long pages + {pages.index(p) * 2048}' if p in pages else '.long 0' for p in range(0x300))
     here = OUT.resolve()
     (OUT/'data.S').write_text(f'.section .rodata\n.align 4\n.global _states, _game_page, states, game_page\n_states:\nstates: .incbin "{here}/states.bin"\npages: .incbin "{here}/pages.bin"\n'
                               f'_game_page:\ngame_page:\n{table}\n')

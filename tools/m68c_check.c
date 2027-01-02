@@ -43,6 +43,7 @@ void game_list(u32 a, u32 v) {
     else if (list_size < sizeof list) { list[list_size++] = v>>8; list[list_size++] = v; }        /* words */
 }
 static u32 asked[256];
+static unsigned pauses, resumes; void game_pause(int on) { if (on) pauses++; else resumes++; }
 void game_sound(int n) { if (getenv("SONGS") && n < 0x2a) printf("song %02x\n",n); asked[n & 255]++; }
 void video_mode(u32 reg, u32 v) { (void)reg; (void)v; }
 void video_copy(u32 at, const u8 *from, u32 words) { while (words--) shown[at/2] = get16(from), at += 2, from += 2; }
@@ -105,6 +106,10 @@ static void press(unsigned seed) {
         game_held[p] = (random() % 5 && seed & 1 ? 8 : ways[random() % sizeof ways]) | buttons[random() % sizeof buttons];
         left[p] = 2 + random() % 60;
     }
+    static unsigned n;                                      /* START=N: Start every N passes, so every second N is a pause */
+    unsigned every = getenv("START") ? atoi(getenv("START")) : 0, p = every && n / every & 2 ? 1 : 0;      /* each pad ends its own pause */
+    game_held[0] &= 0x7f; game_held[1] &= 0x7f;
+    if (every && ++n % every == 0) game_held[p] |= 0x80;
 }
 /* ROAM=seed,passes with FREE: buttons are made up and nothing is compared. Finds routines that no recording reached. SAVE=file: the last memory. */
 static int roam(const u8 *end, size_t first) {
@@ -211,6 +216,7 @@ static int boot(const u8 *records, size_t n) {
     if (!setjmp(boot_end)) game_run();
     FILE *save = getenv("SAVE") ? fopen(getenv("SAVE"),"wb") : NULL;
     if (save) { fwrite(ram,65536,1,save); fclose(save); }
+    if (pauses) printf("%u pauses, %u ended\n",pauses,resumes);
     printf("%u frames, %u of %u passes equal, %zu recorded, %u copied, %u missing\n",frames,equal,compared,recorded,copied,game_lost_count);
     return at != recorded || equal != compared || game_lost_count;
 }

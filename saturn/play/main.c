@@ -13,7 +13,7 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { PICTURES = 698 * 1024, PAGE = 4096, LIST = 2048, PAGES = 68, MORE = 15, BLOCK = 136 * 1024,
+enum { PICTURES = 704 * 1024, PAGE = 2048, LIST = 2048, PAGES = 124, MORE = 24, BLOCK = 146 * 1024,
        BONUS_PAGES = 104 * 1024, BONUS_CODE = BONUS_PAGES + 68 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
@@ -41,14 +41,14 @@ static uint32_t heads[SECTORS(168) / 4] LOW;     /* how much of a song's samples
 static uint32_t notes;                      /* bytes of the song in memory */
 static const struct test *log;
 static struct pack pack;
-const uint8_t *game_page[0x180];
+const uint8_t *game_page[0x300];
 const struct block *game_block;
 static struct music music;
 static struct effects effects;
 static volatile uint32_t fields;
 static volatile uint8_t asked[16];
 static volatile unsigned asked_in, asked_out;
-static volatile int quiet = 1;
+static volatile int quiet = 1, paused;
 
 #define RARE __attribute__((noinline, section(".lwram.text.loading")))      /* what only runs while the disc is read: high work RAM is full */
 RARE static void report(void), gather(void);
@@ -86,11 +86,13 @@ static void field(void *unused)
 {
     (void)unused;
     fields++;
-    if (quiet) return;
+    if (quiet || paused) return;
     while (asked_out != asked_in) effects_play(&effects, asked[asked_out++ % sizeof asked]);
     music_update(&music);
     effects_update(&effects);
 }
+
+void game_pause(int on) { paused = on; music_mute(on); }
 
 static void sample(void *unused) { (void)unused; smpc_peripheral_intback_issue(); }
 
@@ -212,7 +214,7 @@ RARE void game_bonus(int on)
     hidden.count = 0;
     picture_art(&hidden, arts, NULL, 0);
     if (!on) {
-        for (int i = 0; i < 0x180; i++) if (game_page[i] - pictures < PICTURES && game_page[i] >= pictures) game_page[i] = NULL;
+        for (int i = 0; i < 0x300; i++) if (game_page[i] - pictures < PICTURES && game_page[i] >= pictures) game_page[i] = NULL;
         game_block = (const struct block *)zone_code;
         need(get("R_00", here, pictures, place[1], &size));
         map(pictures, 1);

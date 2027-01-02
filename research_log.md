@@ -607,3 +607,13 @@ For this `tools/cover.py` went through the first big ring of all 25 acts of zone
 `tools/play.py --boss` is new: bosses of zones 0 to 4, 1,700 passes, equal in Chevoz and Mednafen NTSC (7db5ee24, 5c812a6c, 9122a55d, b6f448c5, 17193b01), no picture missing.
 
 Regression on this version: `--bonus` and `--ring` for zones 0 to 4 and the normal 3,000 passes, all equal in Chevoz and Mednafen NTSC with the CRCs of before; live pads pass.
+
+**Objects that were missing on the disc, 2027-01-02:** made-up buttons had been run from the start and the goal of acts only, and short new runs kept finding routines that no earlier run had reached. Now both players were also put next to up to three of every kind of object of every act (1,446 places in zones 0 to 5, two runs of 2,500 passes each, build/x2/every.sh). That reached 70 to 109 more routines per zone than the lists had, a few pages of data, and picture groups 2C, 38, 3B, 49, 57, 58, 66 and 67. Nine routines had not even been translated. Every disc before this one would have left these objects without their code. The same can still hold for what neither these places nor these buttons reach.
+
+To fit it, the game's data is now kept in pages of 2 KB, not 4. A zone needs 105 to 129 of them (210 to 258 KB, 4 KB pages took 280 to 344), at no cost in the lookup. What is left is filled with the pages next to them, nearest first, in case a run missed something there. Zone 3's block is 145,088 bytes. Free: 15,236 bytes high, 3,520 low.
+
+**Pause, 2027-01-02:** the comment that Start does nothing was wrong for the disc. The translated pause works in the whole loop, only the checker that steps recordings leaves it out. New: the sound stops and goes on where the game tells its sound driver to (A01C10). `START=97` for build/m68c_check presses Start every 97 passes, and `tools/play.py --pause` runs it on the disc.
+
+**Logo, title, menus and credits on the host, 2027-01-02 (G):** `tools/cover.py` now also starts from a game mode. After 15 more routines were translated, modes 0, 8, 28, 38, 48, 60, 68 and 70 run on through each other for 6,000 passes with four seeds, nothing missing. Mode 40 stops at 8878C2 and mode 30 never gets past its first wait. Nothing is compared with the original yet. Plan in docs/front.md.
+
+Regression with the small pages: `--boss`, `--bonus` and `--ring` for zones 0 to 4, `--pause` for zones 0 to 4 (de5f82d6, eb7f8481, dd4f6570, e2871b0a, a0c115da) and the normal 3,000 passes, all equal in Chevoz and Mednafen NTSC, live pads pass, the word PAUSE looked at in zone 1, silence in each pause heard in the recorded sound's level. All 38 recordings exact on the host.
