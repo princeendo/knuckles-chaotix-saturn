@@ -19,6 +19,6 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 3. [x] Saturn test program `saturn/special`: runs it with recorded buttons, compares memory and polygons with the host, and times it: `tools/tunnel.py --saturn`. 
 4. [x] Polygons and sprites with VDP1, and the planes behind with line and column scroll, `saturn/special/planes.c`.
 5. [ ] Live pads, and the sounds that the program asks for in 0x4020.
-6. [ ] All courses. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are the same courses with line walls, closed outlines at 0x6004ABC, which are VDP1 lines here (done).
+6. [x] All courses, 0 to 11, equal to the host in Chevoz and Mednafen. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are the same courses with line walls, closed outlines at 0x6004ABC, which are VDP1 lines here (done).
 7. [ ] Two players.
 8. [ ] The way in and out. The game program fills the memory that the special stage needs, so this stays a program of its own that is swapped in from the disc, with the game's 64 KB of work memory kept in low memory. The 68000 program of the mode is at 0x885850 and is small: it is written by hand here.
