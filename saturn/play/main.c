@@ -173,12 +173,19 @@ static void map(const uint8_t *from, int on)
     for (uint32_t i = 0; i < page[0]; i++) game_page[page[1 + i]] = on ? from + LIST + PAGE * i : NULL;
 }
 
-/* What the disc has for the mode that runs or comes next: a zone, or 0x10 and the mode / 8 for what is not a stage. A demo takes its zone later. */
+/* The SEGA screen, title and menus: all pictures are unpacked before they show anything. */
+static int outside(void)
+{
+    int mode = game_ram[0xdfdf] & 0x78;
+    return mode < 0x10 || mode == 0x28 || mode == 0x40 || mode == 0x48 || mode == 0x60 || mode == 0x68;
+}
+
+/* What the disc has for the mode that runs or comes next: a zone, or 0x10 and the mode / 8 for what is not a stage. A demo and a new game take their zone later. */
 static int set(void)
 {
     static const uint8_t demo[] = {4, 3, 0, 6, 2};          /* as at 0x9275FA */
     int mode = game_ram[0xdfdf] & 0x78, next = game_ram[0xffd0] + 1;
-    return mode == 0x18 || mode == 0x58 ? game_ram[0xdff3] : mode == 0x38 ? demo[next < 5 ? next : 0] : 0x10 + mode / 8;
+    return mode == 0x18 ? game_ram[0xdff3] : mode == 0x58 ? 6 : mode == 0x38 ? demo[next < 5 ? next : 0] : mode == 0x40 ? 0x11 : 0x10 + mode / 8;      /* the options lie over the title */
 }
 
 /* Before a mode starts: the game's data that only its loading reads goes where the pictures were. */
@@ -197,6 +204,7 @@ RARE void game_enter(void)
     if (here == 0x10) picture_none();           /* the SEGA screen and the title leave theirs, a stage has closed the picture */
     int zone = set();
     if (zone > 0x10) zone = 0x10;               /* one code for all of them */
+    if (zone == 7 && here >= 0x10) zone = 0;    /* which has not the World Entrance's */
     if (zone != 7 && zone != here) {            /* a zone's code and data hold what the World Entrance needs too */
         here = zone;
         game_block = NULL;
@@ -338,7 +346,7 @@ static int characters(void)
 RARE static void loaded(void)
 {
     uint32_t size;
-    int front = (game_ram[0xdfdf] & 0x78) < 0x18, zone = front ? set() : game_ram[0xdff3];
+    int front = outside(), zone = front ? set() : game_ram[0xdff3];
     map(pictures, 0);
     need(get("A_00", zone, rows, sizeof rows, &size));
     count[0] = size / sizeof(struct art);
@@ -350,7 +358,7 @@ RARE static void loaded(void)
     gather();
     uint32_t at = 0, crc;
     for (const char *name = "P_00\0C_00\0X_00"; *name; name += 5) {   /* one after the other: pictures of all acts, title card, boss */
-        char id[5] = {name[0], '_', '0' + (zone >> 4), "01234567"[zone & 7], 0};
+        char id[5] = {name[0], '_', '0' + (zone >> 4), "0123456789ABCDEF"[zone & 15], 0};
         if (!pack_find(&pack, id, &(uint32_t){0}, &size, &crc)) continue;
         if (*name == 'P' || *name == 'C' && loading == 1 || *name == 'X' && game_ram[0xdff5] == 5) need(get(id, -1, pictures + at, place[1] - at, NULL));
         at += size;
@@ -418,7 +426,7 @@ void user_init(void)
 void game_frame(void)
 {
     uint32_t handler = (uint32_t)game_ram[0xc033] << 16 | game_ram[0xc034] << 8 | game_ram[0xc035];
-    int front = (game_ram[0xdfdf] & 0x78) < 0x18;           /* the SEGA screen and the title have unpacked all before they show anything */
+    int front = outside();
     int fresh = loading && (handler == CARD || handler == PLAY || front);
     if (fresh) loaded();
     else if (!loading && handler != BONUS && !front && characters()) { gather(); picture_recast(); fresh = 1; }

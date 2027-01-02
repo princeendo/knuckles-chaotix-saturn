@@ -6,7 +6,7 @@ Runs each recording (made by tools/tours.py) and then made-up buttons from its s
 everything is translated again, and it repeats. The result is build/hit/OUT.txt: F and a routine (M if it only runs while a stage loads), D and an address of data, L for data that is only read while a stage loads,
 X a group and a picture of a character that they draw, G for a group of pictures that a stage draws, H for one of the World Entrance. B, C and J are F, D and G of the bonus stage, U, V and W those of all modes that are not a stage, R is data that the way back from it reads.
 --add NAME ...: instead adds other results to OUT, with their routines as M, because an act's end runs rarely and may be slower.
-A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0, mode-X: one of the game's modes (docs/contents.md), or demo-N: a demo, 0 to 4."""
+A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0, idle-ZA: the same without a button, game-ZA: as a new game enters it, mode-X: one of the game's modes (docs/contents.md), or demo-N: a demo, 0 to 4."""
 import argparse
 import os
 import re
@@ -56,7 +56,7 @@ def translate():
 def run(job):
     n, name, env = job
     out = HIT/f'{n}.tmp'
-    files = ['/dev/null'] * 2 if name[:5] in ('boot-', 'idle-', 'mode-', 'demo-') else [f'build/{name}/mid.bin', f'build/{name}/ram.bin']
+    files = ['/dev/null'] * 2 if name[:5] in ('boot-', 'idle-', 'game-', 'mode-', 'demo-') else [f'build/{name}/mid.bin', f'build/{name}/ram.bin']
     r = subprocess.run([HIT/'check', ROM, *files], env=dict(os.environ, HITS=str(out), **env),
                        capture_output=True, text=True, errors='replace')
     hits = set(out.read_text().splitlines()) if out.exists() else set()      # none after an endless loop, which a missing mode makes
@@ -82,8 +82,8 @@ def main():
         (HIT/f'{a.out}.txt').write_text('\n'.join(sorted(have)) + '\n')
         return
     jobs = [(name, env) for name in a.recordings for env in
-            ([] if name[:5] in ('boot-', 'idle-', 'mode-', 'demo-') else [{}, {'PLAYERS': '1'}]) +
-            [dict({'BOOT': '38,7,5', 'DEMO': name[5:]} if name.startswith('demo-') else {'BOOT': f'{name[5:]},0,1', 'START': str((0, 60, 200, 450)[s % 4])} if name.startswith('mode-') else {'GOAL': name.partition('@')[2], 'BOOT': f'18,{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)], **({'IDLE': '1'} if name[0] == 'i' else {})} if name[:5] in ('boot-', 'idle-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
+            ([] if name[:5] in ('boot-', 'idle-', 'game-', 'mode-', 'demo-') else [{}, {'PLAYERS': '1'}]) +
+            [dict({'BOOT': '38,7,5', 'DEMO': name[5:]} if name.startswith('demo-') else {'BOOT': f'{name[5:]},0,1', 'START': str((0, 60, 200, 450)[s % 4])} if name.startswith('mode-') else {'GOAL': name.partition('@')[2], 'BOOT': f'{58 if name[0] == "g" else 18},{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)], **({'IDLE': '1'} if name[0] == 'i' else {})} if name[:5] in ('boot-', 'idle-', 'game-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
     while True:
         build()
         with ThreadPoolExecutor(6) as pool: found = list(pool.map(run, [(n, *j) for n, j in enumerate(jobs)]))

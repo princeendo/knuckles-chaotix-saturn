@@ -28,8 +28,8 @@ from scene import Genesis, Mars, chunks
 
 OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '06', '07', '09', '0d', '0e', '13', '1a', '1b', '1d', '20', '29')
 BOSSES = {0: 'boss-00', 1: 'boss-10', 2: 'boss-20', 3: 'boss-30', 4: 'boss-40'}          # made with SCENE=3600 python3 tools/tours.py boss-00 ..., and the same as early-00 ... with SCENE=1640
-STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 6: 'act-61', 7: 'end-01', 11: 'bonus-01', 16: 'front-250', 17: 'front-900'}      # 11: the bonus stage, made with SCENE=1500 python3 tools/tours.py bonus-01. From 16 on a mode that is not a stage, docs/front.md
-FRONT = {16: {0x30, 0x51}, 17: {0x15, 0x16, 0x19, 0x54, 0x55, 0x6C}}         # their groups of pictures
+STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 6: 'act-61', 7: 'end-01', 11: 'bonus-01', 16: 'front-250', 17: 'front-900', 21: 'front-28', 25: 'front-48', 28: 'front-60', 29: 'front-68'}      # 11: the bonus stage, made with SCENE=1500 python3 tools/tours.py bonus-01. From 16 on a mode that is not a stage, docs/front.md
+FRONT = {16: {0x30, 0x51}, 17: {0x15, 0x16, 0x19, 0x54, 0x55, 0x6C}, 21: {0x71}, 25: {0x30, 0x50, 0x51}, 28: {0x50}, 29: {0x50}}         # their groups of pictures
 POSES = {0: 91, 1: 112, 2: 112, 3: 124, 4: 110, 5: 45, 6: 44, 7: 105}      # how the World Entrance shows the characters nobody plays
 FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted streamed song_wait song_dropped'''.split()
 FORMAT, SLOT = f'>{len(FIELDS)}I', 704 * 1024
@@ -67,7 +67,7 @@ def pictures(rom, hits):
         if z == 17:                             # Metal Sonic is unpacked with other colours after the first recording
             own.append((Mars(chunks(Path('build/front-1700/scene.state').read_bytes()), rom), {0x16}))
             groups = groups - {0x16}
-        rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
+        rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else {tuple(int(v, 16) for v in l.split()[1:]) for l in Path('build/hit/front.txt').read_text().splitlines() if l[0] == 'X'} if z == 25 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
         parts = [pics]                          # then the title card, and the boss, which only act 5 loads
         for boss, its in [(m, names)] + own:
             extra = its if its is names else {p for g in its for p in numbers(boss, g)}
@@ -79,7 +79,7 @@ def pictures(rom, hits):
             big = [(f'{g:x}', n, size) for (g, n), size in sizes(late) if size > 23808]
             print(f'zone {z}: {len(late) // 16} of a boss, groups {[f"{g:x}" for g in sorted(its)]}, {len(more):,} bytes', f', TOO LARGE {big}' if big else '')
         print(f'zone {z}: {len(rows) // 16} pictures, {len(stay):,} and {len(pics):,} bytes')
-        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': b''.join(parts) if z in FRONT else parts[0]}
+        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': b''.join(parts) or bytes(16) if z in FRONT else parts[0]}
         if names: items[f'C_{z:02X}'] = parts[1]
         if any(parts[2:]) and z not in FRONT: items[f'X_{z:02X}'] = b''.join(parts[2:])
     m.sdram = m.sdram[:0x4B00] + bytes([18] * 16) + m.sdram[0x4B10:]           # as if each were the first of the two, then without that place
@@ -258,21 +258,26 @@ def pause(items, zone, passes=1700):
     return report(f'zone {zone}, pauses, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
 
 
-def idle(items, passes, zone=None):
-    """Without a button, from the SEGA screen on or in act 1 of a zone. Title and demo take turns, all five demos need 21,922 passes. An act is over after 36,000."""
+def idle(items, passes, zone=None, start=0):
+    """Without a button, from the SEGA screen on or in act 1 of a zone. Title and demo take turns, all five demos need 21,922 passes. An act is over after 36,000.
+    With start: made-up buttons from the SEGA screen on, and Start every so many passes, which leads through the menus."""
     stage = zone is not None
-    name = f'idle {zone}' if stage else 'front'
+    name = f'idle {zone}' if stage else f'menus {start}' if start else 'front'
     boot = dict(BOOT=f'18,{zone},1', PAIR='10,8', KEEP=str(zone)) if stage else dict(BOOT='0,7,5', KEEP='-1')
     print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
-                         env=dict(os.environ, **boot, IDLE='1', ROAM=f'1,{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
-    crc = int.from_bytes((OUT/'log').read_bytes()[-4:], 'big')
-    d = disc(items, 'ntsc', struct.pack('>2I4B2H', passes, crc, zone if stage else 7, 1 if stage else 255, 0x10 if stage else 0, 8 if stage else 0, 0, 0))
+                         env=dict(os.environ, **boot, **({'START': str(start)} if start else {'IDLE': '1'}), ROAM=f'1,{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+    log = (OUT/'log').read_bytes()
+    crc = int.from_bytes(log[-4:], 'big')
+    d = disc(items, 'ntsc', struct.pack('>2I4B2H', passes, crc, zone if stage else 7, 1 if stage else 255, 0x10 if stage else 0, 8 if stage else 0, 0, 0) + (log[:-4] if start else b''))
     good = report(f'{name}, Chevoz', chevoz(d, 'play', passes * 5 // 4 + 2400, '--png', OUT/'front.png', '--audio', OUT/'front.wav'), passes, crc)[0]
     return report(f'{name}, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
 
 
 def main():
     if '--front' in sys.argv: return not idle(make(), int(sys.argv[sys.argv.index('--front') + 1]))
+    if '--menus' in sys.argv:
+        items = make()
+        return not all([idle(items, 6000, start=int(n)) for n in sys.argv[sys.argv.index('--menus') + 1:] or (400, 500)])
     if '--idle' in sys.argv:
         items = make()
         return not all([idle(items, 5000, int(z)) for z in sys.argv[sys.argv.index('--idle') + 1:] or range(5)])
