@@ -191,6 +191,7 @@ void game_objects(void)
 
 void game_goal(u32 pass, u32 x, u32 y)
 {
+    if (R32(0xffc032) == 0x8be27a) return;              /* the bonus stage */
     if (x & 0x8000 && pass < 1180) {                    /* enough rings for the special stage, and its course 4 */
         put16(game_ram + 0xe008,60);
         if (get16(game_ram + 0xdff2) == 2) game_ram[0xc21d] |= 0x20;      /* zone 2 asks for more */

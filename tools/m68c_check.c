@@ -145,8 +145,26 @@ void game_special(const struct special *s) {
     F_883262();
 }
 static int phase = 2;                                       /* 1: a stage is loading, before its title card's second part. For tools/cover.py */
-void game_planes(void) {}
+static void bonus(void);
+void game_planes(void) { bonus(); }
 void game_enter(void) { if (getenv("KEEP")) game_keep(atoi(getenv("KEEP"))); phase = 1; }
+/* BONUS=recording/ram.bin with ROAM and GOAL: the bonus stage against the original's, from its first pass (after 32 that fade the act) to its end.
+   The record is made after the interrupt here. The first pass is copied, and so are the pads. */
+static void bonus(void) {
+    static u8 *all; static size_t n, i; static unsigned same, all_passes, waits;
+    if (!getenv("BONUS") || R32(0xffc032) != 0x8be27a) { if (all_passes) printf("bonus stage: %u of %u passes equal\n",same,all_passes), all_passes = 0, i = n; return; }
+    if (!all) { all = file(getenv("BONUS"),&n); n /= RECORD; while (i < n && (load(all + i * RECORD,want), get16(want+0xc034) != 0xe27a)) i++; }
+    i += waits == 32;                                       /* one without a wait, at 8BCDD0 */
+    if (i >= n) return;
+    load(all + i++ * RECORD,want); want[0xffd1] = ram[0xffd1]; memcpy(want+0xdfde,ram+0xdfde,4);       /* the recording's stage runs as another mode */
+    if (i < n) { u8 *next = all + i * RECORD; game_held[0] = next[4+(0xc13c^1)]; game_held[1] = next[4+(0xc14c^1)]; }
+    if (waits++ < 32) return;
+    if (waits == 33) { memcpy(ram+STACK,want+STACK,65536-STACK); return; }
+    unsigned wrong = 0, first = 0;
+    for (int a=STACK; a<65536; a++) if (ram[a] != want[a] && a != 0xe005 && a != 0xe007 && !wrong++) first = a;      /* not the counts of fields and pictures: the original is late at times */
+    if (!wrong) same++; else if (all_passes - same < 12) printf("bonus pass %u: %u bytes differ from %04x\n",waits,wrong,first);
+    all_passes++;
+}
 static u32 handler_at(size_t i) { load(recording + i * RECORD,want); return get16(want+0xc032) << 16 | get16(want+0xc034); }
 void game_frame(void) {
     static u32 before;

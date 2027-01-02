@@ -111,8 +111,8 @@ static void trace(int kind, int cpu, unsigned pc, unsigned a, unsigned d, int si
         o->count++;
         o->last = frame;
         /* The main loop clears FFFFD1 bit 7 when its pass is complete, then waits for VBlank.
-           Sampling here avoids the half-updated objects visible at the end of retro_run. */
-        if (ram && kind == 'w' && cpu == 0 && a == 0xffffd1 && !(d & 0x80) && frame >= from && frame < to)
+           The bonus stage's interrupt sets it to 1. Sampling here avoids the half-updated objects visible at the end of retro_run. */
+        if (ram && kind == 'w' && cpu == 0 && a == 0xffffd1 && !(d & 0x80) && d != 1 && frame >= from && frame < to)
         { dump(ram, frame); dumped++; if (cells) dump_video(); }
         /* 0x891D2A clears FFFEC3 after the players moved and before stage objects can push them.
            The tag is the index of the ram.bin record that started this pass. */

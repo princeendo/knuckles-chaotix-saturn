@@ -58,6 +58,8 @@ def tours(rom):
             start = ['1440-1442:ffc21d=20'] if zone else []
             out[f'boss-{zone}{n}'] = lambda z=zone, x=x, y=y, s=start: (
                 'tests/tour.txt', 1500, 4500, entry(z, 5) + hold(players(z), x, y - 8, 820, 1499) + s)
+    # Through the ring at 320, 1856 with 60 rings into the bonus stage, until it is over
+    out['bonus-01'] = lambda: ('tests/tour.txt', 930, 3200, entry(0, 1) + who + ['820-939:ffe008=0', '820-939:ffe009=3c'] + hold((0xAD48, 0xAE08), 320, 1856, 940, 990))
     out['boss-72'] = lambda: ('tests/tour.txt', 1100, 4100, entry(7, 2))
     return out
 
@@ -65,6 +67,12 @@ def tours(rom):
 def check(name):
     """Passes, exact passes and routines missing: for the object half and the player half, each pass from recorded memory, then
     for whole passes that run on alone from the first one with only the pads. Alone, video memory is compared too if it was recorded."""
+    if name == 'bonus-01':                      # goes there by itself, and takes the memory over at its first pass
+        r = subprocess.run(['build/m68c_check', ROM, os.devnull, os.devnull], cwd=ROOT, capture_output=True, text=True,
+                           env=dict(os.environ, BONUS=f'build/{name}/ram.bin', BOOT='18,0,1', PAIR='10,8', KEEP='-1', GOAL='33088,1856', ROAM='1,3000'))
+        m, lost = re.search(r'bonus stage: (\d+) of (\d+)', r.stdout), re.search(r'(\d+) missing', r.stdout)
+        yield 'bonus', int(m[2]), int(m[1]), int(lost[1])
+        return
     video = ROOT / 'build' / name / 'video.bin'
     alone = {'FREE': '0', **({'VIDEO': str(video)} if video.exists() else {})}
     for half, env in (('objects', {}), ('players', {'PLAYERS': '1'}), ('alone', alone)):
