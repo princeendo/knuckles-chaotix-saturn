@@ -54,6 +54,7 @@ def pictures(rom, hits):
         m = Mars(state, rom)
         place = lambda g: m.long(0x6003614 + 4 * g) >> 24
         groups = FRONT[z] if z in FRONT else {g for g in range(16, 114) if z < 11 and place(g) == 6} | {int(l[2:], 16) for h in (hits if z == 7 else hits[-1:] if z == 11 else hits[z:z + 1]) for l in h if l[0] == ('H' if z == 7 else 'G')}
+        if z == 1: groups.discard(0x39)         # an enemy the game unpacks but never draws: no code names the group. The disc counts it in no_art if that is wrong
         groups.discard(0x40)                    # title cards: of the six names only the zone's own
         names = {(0x40, n) for n in (0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 15, (8, 12, 10, 11, 9, 16, 16)[z])} if z < 7 else set()
         own = []                                # unpacked for the boss. Some use the same place one after the other, so the earlier recording goes first
@@ -88,7 +89,7 @@ def pictures(rom, hits):
     cast = sorted((-(-len(items[f'T_{n:02X}']) // 2048) * 2048 for n in range(8)), reverse=True)
     for z in STATES:
         need = sum(len(items.get(f'{k}_{z:02X}', b'')) for k in 'PCX') + 2047 + cast[0] + cast[1]
-        if len(items[f'A_{z:02X}']) > 8192 or need > 704 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c: {need:,} bytes')
+        if len(items[f'A_{z:02X}']) > 10240 or need > 704 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c: {need:,} bytes')
     print('characters', *(f'{len(items[f"T_{n:02X}"]):,}' for n in range(8)), 'bytes')
     return items
 
@@ -118,7 +119,7 @@ def make():
     rom, items = Path('local/ju.32x').read_bytes(), {}
     hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in range(7)]
     hits += [{{'U': 'F', 'V': 'D'}[l[0]] + l[1:] for l in Path('build/hit/front.txt').read_text().splitlines() if l[0] in 'UV'}, set(Path('build/hit/bonus.txt').read_text().splitlines())]      # after the zones what runs outside the stages, 0x10 in the pack, and the bonus stage, 0x0B
-    loaded = [near(h, 124 + 24) for h in hits[:8]]                             # PAGES and MORE in saturn/play/main.c
+    loaded = [near(h, 124 + 16) for h in hits[:8]]                             # PAGES and MORE in saturn/play/main.c
     for z, h in enumerate(hits[:5]): items[f'R_{z:02X}'] = paged(rom, sorted(set(pages(Path(f'build/hit/bonus{z}.txt').read_text().splitlines(), 'R')) - set(sum(loaded[z], []))))      # what the way back from the bonus stage reads
     items |= pictures(rom, hits)
     with open('build/music/songs.csv') as f: rows = {r[0]: r for r in csv.reader(f)}
@@ -132,7 +133,7 @@ def make():
         z, all_pages = n if n < 7 else 16, sum(loaded[n], [])
         items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, all_pages[:124]), paged(rom, all_pages[124:])
         print(f'zone {z}: {len(loaded[n][0])} pages and {len(loaded[n][1])} next to them')
-        if len(all_pages) > 124 + 24: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
+        if len(all_pages) > 124 + 16: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
         items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(all_pages)))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
     return items
@@ -257,19 +258,24 @@ def pause(items, zone, passes=1700):
     return report(f'zone {zone}, pauses, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
 
 
-def front(items, passes):
-    """From the SEGA screen on without a button: title, demo 3-2, and so on with the other four. All need 21,922 passes."""
+def idle(items, passes, zone=None):
+    """Without a button, from the SEGA screen on or in act 1 of a zone. Title and demo take turns, all five demos need 21,922 passes. An act is over after 36,000."""
+    stage = zone is not None
+    name = f'idle {zone}' if stage else 'front'
+    boot = dict(BOOT=f'18,{zone},1', PAIR='10,8', KEEP=str(zone)) if stage else dict(BOOT='0,7,5', KEEP='-1')
     print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
-                         env=dict(os.environ, BOOT='0,7,5', KEEP='-1', IDLE='1', ROAM=f'1,{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
-    log = (OUT/'log').read_bytes()
-    crc = int.from_bytes(log[-4:], 'big')
-    d = disc(items, 'ntsc', struct.pack('>2I4B2H', passes, crc, 7, 255, 0, 0, 0, 0) + log[:-4])
-    good = report('front, Chevoz', chevoz(d, 'play', passes * 5 // 4 + 2400, '--png', OUT/'front.png', '--audio', OUT/'front.wav'), passes, crc)[0]
-    return report('front, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
+                         env=dict(os.environ, **boot, IDLE='1', ROAM=f'1,{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+    crc = int.from_bytes((OUT/'log').read_bytes()[-4:], 'big')
+    d = disc(items, 'ntsc', struct.pack('>2I4B2H', passes, crc, zone if stage else 7, 1 if stage else 255, 0x10 if stage else 0, 8 if stage else 0, 0, 0))
+    good = report(f'{name}, Chevoz', chevoz(d, 'play', passes * 5 // 4 + 2400, '--png', OUT/'front.png', '--audio', OUT/'front.wav'), passes, crc)[0]
+    return report(f'{name}, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
 
 
 def main():
-    if '--front' in sys.argv: return not front(make(), int(sys.argv[sys.argv.index('--front') + 1]))
+    if '--front' in sys.argv: return not idle(make(), int(sys.argv[sys.argv.index('--front') + 1]))
+    if '--idle' in sys.argv:
+        items = make()
+        return not all([idle(items, 5000, int(z)) for z in sys.argv[sys.argv.index('--idle') + 1:] or range(5)])
     if '--pause' in sys.argv:
         items = make()
         return not all([pause(items, z) for z in map(int, sys.argv[sys.argv.index('--pause') + 1:] or '01234')])

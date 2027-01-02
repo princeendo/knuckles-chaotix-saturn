@@ -13,7 +13,7 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { PICTURES = 704 * 1024, PAGE = 2048, LIST = 2048, PAGES = 124, MORE = 24, BLOCK = 150 * 1024,
+enum { PICTURES = 704 * 1024, PAGE = 2048, LIST = 2048, PAGES = 124, MORE = 16, BLOCK = 150 * 1024,
        BONUS_PAGES = 104 * 1024, BONUS_CODE = BONUS_PAGES + 68 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
@@ -24,7 +24,7 @@ static uint8_t song[90 * 1024] __attribute__((aligned(16), section(".lwram.bss.s
 #define LOW __attribute__((aligned(16), section(".lwram.bss.small")))
 static uint8_t zone_code[BLOCK] __attribute__((aligned(2048), used));                /* what only this zone runs, at the address it is linked for */
 static uint8_t zone_pages[LIST + PAGES * PAGE] ALIGNED, more_pages[LIST + MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
-static uint8_t rows[8192] LOW, cast_rows[2][4096] LOW;                               /* pictures of the zone and the two characters */
+static uint8_t rows[10240] LOW, cast_rows[2][4096] LOW;                               /* pictures of the zone and the two characters */
 static struct art arts[1024] LOW;
 static uint8_t directory[PACK_HEAD * PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(24576)] LOW, effect[SECTORS(28672)] LOW;
 static struct layout hidden;                /* no 32X pictures, while they are not loaded */
@@ -40,6 +40,7 @@ static uint32_t place[2];                               /* where the characters'
 static uint32_t heads[SECTORS(168) / 4] LOW;     /* how much of a song's samples must be there when it starts */
 static uint32_t notes;                      /* bytes of the song in memory */
 static const struct test *log;
+static uint32_t pads;                       /* passes the log has buttons for, none are held after that */
 static struct pack pack;
 const uint8_t *game_page[0x300];
 const struct block *game_block;
@@ -447,8 +448,8 @@ void game_frame(void)
     int one = pad(1), two = pad(2);
     result.pads |= one << 8 | two;
     if (leaving()) report();
-    game_held[0] = log ? log->pad[frame][0] : one;
-    game_held[1] = log ? log->pad[frame][1] : two;
+    game_held[0] = log ? frame < pads ? log->pad[frame][0] : 0 : one;
+    game_held[1] = log ? frame < pads ? log->pad[frame][1] : 0 : two;
     if (log) game_goal(frame, log->goal[0], log->goal[1]);
     if (frame && !(*(volatile uint16_t *)0x25D00010 & 2)) result.unfinished++;
     frame++;
@@ -474,7 +475,8 @@ void main(void)
     if (disc_find("PLAY.PAK", &fad, &bytes)) report();
     need(pack_open(&pack, read_disc, &fad, bytes, directory));
     result.status = 0;
-    if (!get("TEST", -1, test, sizeof test, NULL)) log = (const struct test *)test;
+    int found = get("TEST", -1, test, sizeof test, &size);
+    if (found != PACK_MISSING) need(found), log = (const struct test *)test, pads = (size - sizeof *log) / 2;
     need(get("HEAD", -1, heads, sizeof heads, NULL));
     need(get("FX_D", -1, effect, sizeof effect, NULL));
     need(get("FX_W", -1, pictures, sizeof pictures, &size));
