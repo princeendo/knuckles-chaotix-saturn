@@ -14,7 +14,7 @@ from pathlib import Path
 from course import prepare
 
 ROOT, FIRST = Path(__file__).resolve().parents[1], 436          # the frame whose buttons the first picture uses
-FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other unpacked outlines'.split()
+FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other unpacked outlines between dropped slowest'.split()
 
 
 def pictures(text):
@@ -92,12 +92,12 @@ def saturn(run, number, count):
     bad = False
     for region, run_it in (('ntsc', 'chevoz'), ('ntsc', 'mednafen'), ('pal', 'mednafen')):
         d = build('special', region, MEDIA=media)
-        raw = chevoz(d, 'special', count * 3 + 1500, '--png', run/'saturn.png') if run_it == 'chevoz' else mednafen(d, 'special', region, f'>{len(FIELDS)}I', count // 12 + 35)
+        raw = chevoz(d, 'special', count * 3 + 1500, '--png', run/'saturn.png') if run_it == 'chevoz' else mednafen(d, 'special', region, f'>{len(FIELDS)}I', count // 5 + 40)
         r = dict(zip(FIELDS, struct.unpack_from(f'>{len(FIELDS)}I', raw)))
         wrong = [f'{k} {r[k]:x} not {v:x}' for k, v in want.items() if r[k] != v]
         bad |= bool(wrong)
         if run_it == 'chevoz': picture(run, course[0x40000:])
-        print(f"course {number}, {run_it} {region}: {wrong or 'memory, polygons and outlines equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}, pictures unpacked {r['unpacked']}")
+        print(f"course {number}, {run_it} {region}: {wrong or 'memory, polygons and outlines equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}, pictures unpacked {r['unpacked']}, between {r['between']} less {r['dropped']}, slowest drawing {r['slowest']} lines")
     return bad
 
 

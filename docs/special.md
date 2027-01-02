@@ -22,3 +22,16 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 6. [x] All courses, 0 to 11, equal to the host in Chevoz and Mednafen. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are the same courses with line walls, closed outlines at 0x6004ABC, which are VDP1 lines here (done).
 7. [ ] Two players.
 8. [ ] The way in and out. The game program fills the memory that the special stage needs, so this stays a program of its own that is swapped in from the disc, with the game's 64 KB of work memory kept in low memory. The 68000 program of the mode is at 0x885850 and is small: it is written by hand here.
+
+## 60 pictures a second
+
+Asked for by the owner on 2027-01-01. The original shows 30 pictures a second and moves the game one step with each. Here the game still makes 30 steps a second with the same memory, and between two steps comes one more picture (`saturn/special/between.h`):
+
+- The view of a step is one place (0x6007DA0, three longs) and one turn (0x6007DCA, nine words). The extra picture takes the mean of this step's and the last one's, and lets the original's own routines list (0x60057C4) and draw (0x6004B78) the course again. They are noted on the way into 0x6005E40, since the program moves the place on before its picture is done.
+- Objects and flat sprites are put halfway between their places in both steps. Their programs do not run again.
+- The extra picture is shown first, then the step's own. So everything is seen one field (17 ms) later than at 30 a second.
+- A step's picture comes two fields after the last one. The extra one is left out when it would be late, so the game keeps its speed.
+
+**Drawing time decides, not the SH-2.** VDP1 draws a shape as lines from one side to the other, which cover each other where the sides differ, and it writes the steps of slanted lines twice. The walls cover 80,000 dots and took 250,000, about 300 lines of time where a field has 263. Now each shape starts at the corner that needs the fewest dots, and large shapes are cut into level or upright slices. That leaves about 240 lines at most on NTSC in Chevoz and 221 in Mednafen.
+
+**Not known:** how fast a real VDP1 draws this. Both emulators only estimate it. If a console is slower, extra pictures are left out and it looks like 30 a second again.
