@@ -617,3 +617,7 @@ To fit it, the game's data is now kept in pages of 2 KB, not 4. A zone needs 105
 **Logo, title, menus and credits on the host, 2027-01-02 (G):** `tools/cover.py` now also starts from a game mode. After 15 more routines were translated, modes 0, 8, 28, 38, 48, 60, 68 and 70 run on through each other for 6,000 passes with four seeds, nothing missing. Mode 40 stops at 8878C2 and mode 30 never gets past its first wait. Nothing is compared with the original yet. Plan in docs/front.md.
 
 Regression with the small pages: `--boss`, `--bonus` and `--ring` for zones 0 to 4, `--pause` for zones 0 to 4 (de5f82d6, eb7f8481, dd4f6570, e2871b0a, a0c115da) and the normal 3,000 passes, all equal in Chevoz and Mednafen NTSC, live pads pass, the word PAUSE looked at in zone 1, silence in each pause heard in the recorded sound's level. All 38 recordings exact on the host.
+
+**Both demos exact, 2027-01-02 (G1):** the original recorded from power on without a button, 8,900 frames. The translated game, also from power on, plays two SEGA screens, demo 1 (zone 3 act 2) and demo 2 (zone 0 act 3): 4,987 of 4,987 passes equal. The memory was taken over four times, at the first pass of each part, because loading takes another time there. Not compared on the SEGA screen: the counts of fields and pictures, as the original is late with the large logo. `python3 tools/starts.py demos`.
+
+Mode 40 needed the instruction `movep`, mode 30 a third way to wait for a frame. With both in tools/m68c.py and 8 more routines all ten modes run on the host.

@@ -4,7 +4,7 @@ Plan for G1 to G6. The original's own code runs translated here too, like the st
 
 ## What is known (host, 2027-01-02)
 
-`BOOT=0,0,1 ROAM=seed,passes START=n build/m68c_check local/ju.32x /dev/null /dev/null` starts at the SEGA screen and goes on by itself. `tools/cover.py front mode-0 mode-8 ...` lists what each mode needs: 823 routines, 111 pages of 2 KB, 222 more that only loading reads. No screen was looked at yet, and nothing is compared with the original.
+`BOOT=0,0,1 ROAM=seed,passes START=n build/m68c_check local/ju.32x /dev/null /dev/null` starts at the SEGA screen and goes on by itself. `tools/cover.py front mode-0 mode-8 ...` lists what each mode needs: 876 routines, 120 pages of 2 KB, 224 more that only loading reads. No screen of ours was looked at yet.
 
 | From | To | When |
 |---|---|---|
@@ -13,19 +13,19 @@ Plan for G1 to G6. The original's own code runs translated here too, like the st
 | 0x38 demo, zone 3 act 2, then zone 0 act 3 | 0x00 | after 2,311 passes, or Start |
 | 0x08 title | 0x60 save slots | its first entry with Start |
 | 0x08 title | 0x68 training stage choice | another entry |
-| 0x08 title | 0x40, not identified | another entry |
+| 0x08 title | 0x40, sound test, then back to the title | another entry |
 | 0x60 save slots | 0x58, zone 6 | a new game begins with the stages of zone 6 |
 | 0x68 training | 0x48 player select, then a stage of zone 5 | |
 | 0x48 player select | 0x18 stage | |
 | 0x70 | the World Entrance, then a stage | |
 | 0x28 credits | runs on for 6,000 passes | |
 
-Open on the host: routine 8878C2, which mode 0x40 calls in its sub-mode 6, is not translated. Mode 0x30, the debug stage select, waits for something that never comes.
+Mode 0x40 has the sound test. Mode 0x30, the developers' stage select, runs too.
 
 ## Steps
 
-1. [x] All modes run on the host without a missing routine, except the two above.
-2. [ ] Compare with recordings of the original: SEGA screen, title, a demo, each menu, credits. Memory first, then pictures. A demo must play out the same.
+1. [x] All modes run on the host without a missing routine.
+2. [ ] Compare with recordings of the original: SEGA screen, title, a demo, each menu, credits. Memory first, then pictures. A demo must play out the same. **Done:** two SEGA screens and both demos, 4,987 of 4,987 passes equal from power on (`python3 tools/starts.py demos`). The title, which shows its introduction in between, is not compared.
 3. [ ] What the host's list says must fit: a block of code, data pages and pictures for the front, loaded like a zone.
 4. [ ] `game_keep` lets the modes through, and `saturn/play` loads the front, a demo's zone, and zone 6.
 5. [ ] On the Saturn from the SEGA screen to a stage and back to the title, in two emulators, memory equal to the host's.

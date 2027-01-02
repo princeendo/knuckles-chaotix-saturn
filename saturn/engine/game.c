@@ -125,7 +125,7 @@ void game_wait(void)
     if (handler == 0x884d58) interrupt();
     else { cpu.a[7] = top - 6; dispatch(handler); }
     top = 0xffff0000 + STACK;
-    game_ram[0xffd1] |= 0x80;
+    if (handler != 0x8f7066) game_ram[0xffd1] |= 0x80;  /* the developers' stage select waits for 0 */
     game_planes();
     cpu = keep;
 }

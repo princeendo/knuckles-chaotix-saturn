@@ -151,8 +151,15 @@ void game_special(const struct special *s) {
     F_883262();
 }
 void game_bonus(int on) { phase = on ? 4 : 8; }
-static void bonus(void);
-void game_planes(void) { bonus(); }
+static void bonus(void); static void compare(u32 handler, u32 was);
+/* The SEGA screen clears the frame flag after the interrupt, so its records are made there. */
+void game_planes(void) {
+    static u32 was;
+    u32 handler = R32(0xffc032);
+    bonus();
+    if (handler == 0x8836d2 && recorded && !roam_frames) compare(handler,was);
+    was = handler;
+}
 void game_enter(void) { if (getenv("KEEP")) game_keep(atoi(getenv("KEEP"))); phase = 1; }
 /* BONUS=recording/ram.bin with ROAM and GOAL: the bonus stage against the original's, from its first pass (after 32 that fade the act) to its end.
    The record is made after the interrupt here. The first pass is copied, and so are the pads. */
@@ -172,8 +179,25 @@ static void bonus(void) {
     all_passes++;
 }
 static u32 handler_at(size_t i) { load(recording + i * RECORD,want); return get16(want+0xc032) << 16 | get16(want+0xc034); }
+static void compare(u32 handler, u32 was) {
+    if (!compared && handler != handler_at(0)) return;
+    int logo = handler == 0x8836d2 && !get16(ram+0xdfde);   /* the SEGA screen */
+    if (handler != CARD && handler != PLAY && !logo) return;
+    int copy = !compared || (handler != PLAY && was != handler);
+    if (copy) while (at < recorded && handler_at(at) != handler) at++;
+    if (at == recorded) longjmp(boot_end,1);
+    load(recording + at * RECORD,want);
+    u8 flag = ram[0xffd1]; want[0xffd1] = flag;             /* being written while the record is made */
+    unsigned wrong = 0, first = 0;
+    for (int a=STACK; a<65536; a++) if (ram[a] != want[a] && !(logo && (a >= 0xe004 && a < 0xe008 || a == 0xfce7)) && !wrong++) first = a;     /* the original is late with the large logo: not the counts of fields and pictures, and whether one waits */
+    if (copy) { printf("copied at pass %zu, zone %u act %u: %u bytes\n",at,get16(want+0xdff2),get16(want+0xdff4),wrong); memcpy(ram+STACK,want+STACK,65536-STACK); copied++; wrong = 0; }
+    if (!wrong) equal++; else if (compared - equal < 5) printf("frame %u, pass %zu: %u bytes differ from %04x\n",frames,at,wrong,first);
+    compared++;
+    unsigned shown = get16(want+0xe006);                    /* 32X pictures that were ready in time, from the recording */
+    if (++at < recorded) { load(recording + at * RECORD,want); game_held[0] = want[0xc13c]; game_held[1] = want[0xc14c]; game_late = handler == PLAY && get16(want+0xe006) == shown; }
+}
+static u32 before;
 void game_frame(void) {
-    static u32 before;
     u32 handler = R32(0xffc032), was = before;
     if (handler == CARD || handler == PLAY) phase = 2;
     alarm(20);
@@ -190,22 +214,9 @@ void game_frame(void) {
         if (log) fwrite(game_held,2,1,log);
         frames++; return;
     }
-    if (++frames > 6000) longjmp(boot_end,1);
-    if (!compared && handler != handler_at(0)) return;
+    if (++frames > 12000) longjmp(boot_end,1);
     before = handler;
-    if (handler != CARD && handler != PLAY) return;
-    int copy = !compared || (handler == CARD && was != CARD);
-    if (copy) while (at < recorded && handler_at(at) != handler) at++;
-    if (at == recorded) longjmp(boot_end,1);
-    load(recording + at * RECORD,want);
-    u8 flag = ram[0xffd1]; want[0xffd1] = flag;             /* being written while the record is made */
-    unsigned wrong = 0, first = 0;
-    for (int a=STACK; a<65536; a++) if (ram[a] != want[a] && !wrong++) first = a;
-    if (copy) { printf("copied at pass %zu, zone %u act %u: %u bytes\n",at,get16(want+0xdff2),get16(want+0xdff4),wrong); memcpy(ram+STACK,want+STACK,65536-STACK); copied++; wrong = 0; }
-    if (!wrong) equal++; else if (compared - equal < 5) printf("frame %u, pass %zu: %u bytes differ from %04x\n",frames,at,wrong,first);
-    compared++;
-    unsigned shown = get16(want+0xe006);                    /* 32X pictures that were ready in time, from the recording */
-    if (++at < recorded) { load(recording + at * RECORD,want); game_held[0] = want[0xc13c]; game_held[1] = want[0xc14c]; game_late = handler == PLAY && get16(want+0xe006) == shown; }
+    if (handler != 0x8836d2) compare(handler,was);
 }
 static int boot(const u8 *records, size_t n) {
     unsigned mode, zone, act;

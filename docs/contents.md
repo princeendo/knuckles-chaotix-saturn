@@ -64,7 +64,7 @@ FFDFDE picks one of 16 entries at 0x883270, 8 bytes each. Known so far:
 | 0x28 | 885CCE | Ending credits, with Metal Sonic |
 | 0x30 | 8F6F6C | Debug stage select, with the zone names |
 | 0x38 | 88691A | Attract demo |
-| 0x40 | 88697A | Four sub-modes in FFDFE0, not identified |
+| 0x40 | 88697A | Sound test among its four sub-modes in FFDFE0 |
 | 0x48 | 8B212A | Player select |
 | 0x50 | 8BCC9A | Bonus stage |
 | 0x58 | 884C18 | Stage started from the menu, zone 6 |

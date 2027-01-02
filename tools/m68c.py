@@ -186,6 +186,7 @@ class Routine:
         if name in ('lea', 'pea'):
             o = Operand(ops[0], 32)
             return (f'cpu_{ops[1]} = {o.addr};' if name == 'lea' else f'{{ u32 ea = {o.addr}; cpu_a7 -= 4; W32(cpu_a7, ea); }}'), False
+        if name == 'movep' and S == 16 and ops[1][0] == 'd': return f'{{ u32 ea = {Operand(ops[0], 8).addr}; cpu_{ops[1]} = (cpu_{ops[1]} & 0xffff0000u) | R8(ea) << 8 | R8(ea + 2); }}', False
         if name == 'exg': return f'{{ u32 t = cpu_{ops[0]}; cpu_{ops[0]} = cpu_{ops[1]}; cpu_{ops[1]} = t; }}', False
         if name == 'swap': return f'{{ u32 r = cpu_{ops[0]}; r = r >> 16 | r << 16; cpu_{ops[0]} = r; LOGIC(32); }}', False
         if name == 'ext':
@@ -296,8 +297,8 @@ LOOPS = {0x8f4992: [0x8f49b8, 0x8f49c2, 0x8f49ce, 0x8f49d8], 0x8f4d2a: list(rang
 APART = {0x8acbfc}
 # The bonus stage runs inside a stage: its picture replaces the stage's, and the other way round. docs/bonus.md
 HOOKS = {0x8bcd46: 'game_bonus(1)', 0x8be1ac: 'game_bonus(0)'}
-WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', 'b078e00467fa')]
-                                            # tst.b FFD1, bpl or beq to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
+WAITS = [bytes.fromhex(h) for h in ('4a38ffd16afa', '4a38ffd167fa', '4a38ffd166fa', 'b078e00467fa')]
+                                            # tst.b FFD1, bpl, beq or bne to itself; cmp.w E004,d0, beq to itself: how the modes wait for the next frame.
                                             # With another target, bpl is work that goes on until the frame comes
 
 
