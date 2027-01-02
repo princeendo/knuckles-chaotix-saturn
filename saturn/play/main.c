@@ -5,6 +5,7 @@
 #include "../common/pack.h"
 #include "../common/music.h"
 #include "../common/disc.h"
+#include "../common/pad.h"
 #include "../engine/game.h"
 #include "../engine/picture.h"
 
@@ -88,16 +89,6 @@ static void field(void *unused)
 }
 
 static void sample(void *unused) { (void)unused; smpc_peripheral_intback_issue(); }
-
-/* Same bit order as the pad bytes at FFC13C: Start A C B Right Left Down Up */
-static uint8_t pad(uint8_t port)
-{
-    smpc_peripheral_digital_t d = {0};
-    smpc_peripheral_digital_port(port, &d);
-    if (!d.connected) return 0;
-    return d.pressed.button.start << 7 | d.pressed.button.a << 6 | d.pressed.button.c << 5 | d.pressed.button.b << 4
-        | d.pressed.button.right << 3 | d.pressed.button.left << 2 | d.pressed.button.down << 1 | d.pressed.button.up;
-}
 
 static int get(const char *name, int number, void *to, uint32_t space, uint32_t *size)
 {

@@ -18,10 +18,18 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 2. [x] Prepared memory for a course with the number routine moved to 0x6002300, `tools/course.py`, checked on the host: same polygons, nothing below 0x6001000.
 3. [x] Saturn test program `saturn/special`: runs it with recorded buttons, compares memory and polygons with the host, and times it: `tools/tunnel.py --saturn`. 
 4. [x] Polygons and sprites with VDP1, and the planes behind with line and column scroll, `saturn/special/planes.c`.
-5. [ ] Live pads, and the sounds that the program asks for in 0x4020.
+5. [x] Live pads, and the sounds that the program asks for in 0x4020: `tools/tunnel.py --live`, disc in `build/special-any`.
 6. [x] All courses, 0 to 11, equal to the host in Chevoz and Mednafen. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are the same courses with line walls, closed outlines at 0x6004ABC, which are VDP1 lines here (done).
-7. [ ] Two players.
-8. [ ] The way in and out. The game program fills the memory that the special stage needs, so this stays a program of its own that is swapped in from the disc, with the game's 64 KB of work memory kept in low memory. The 68000 program of the mode is at 0x885850 and is small: it is written by hand here.
+7. [ ] Two players. Only one of them plays here: the 68000 sends the pad of whoever entered (0x885B3E), so this is a choice of pad and character and comes with step 8.
+8. [ ] The way in and out. The end of a course works: fade, and the page after a won course. The game program fills the memory that the special stage needs, so this stays a program of its own that is swapped in from the disc, with the game's 64 KB of work memory kept in low memory. The 68000 program of the mode is at 0x885850 and is small: it is written by hand here.
+
+## Sounds, pads and the end
+
+- **Buttons** at 0x4022: held, newly pressed, then left or right and up or down as -1, 0 or 1, a byte each. The program uses the first, third and fourth.
+- **Sounds** at 0x4020, a byte: up to 0x7F an effect. 0x80 the course is lost, 0x81 it is won: the 68000 fades its colours to black or white, one step a field, and stops the song 256 fields later with request F1, which is silence at once. 0x82 and 0x83 pause the sound and let it go on. The song is 14.
+- **Colours:** three of the 256 pulse during play, and the end fades all of them, by writing to 0x4200. They are copied in every blank.
+- **The end** is at 0x6001164. The handler of the blank changes to 0x6001314, 18 waits fade the picture, then 0x60075D0 looks at 0x240001FE. 0: back to the caller. 1, the course is won: the page "GOT THE CHAOS RING", some 290 fields, one picture a field. Its rings are in every second picture only, in the original's program too. What the page unpacks from the cartridge (0x600038C) is made on the host and lies on the disc as PAGE.
+- **Next course:** after a won one the next, after 11 comes 6 (0x927A16). After a lost one the test disc starts the same again. In the game both lead out of the special stage.
 
 ## 60 pictures a second
 

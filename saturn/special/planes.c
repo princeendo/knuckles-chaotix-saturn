@@ -41,6 +41,23 @@ static void colours(void)
     for (int i = 0; i < 64; i++) next.colour[i] = colour(genesis[i]);
 }
 
+/* As 927EE4: every part of every colour goes one step to black or white. */
+static uint32_t fading;                             /* FFE21C: 0, 1 to black, 2 to white */
+static void fade(void)
+{
+    uint32_t goal = fading == 2 ? 14 : 0;
+    for (int i = 0; i < 64; i++) {
+        uint32_t w = genesis[i], out = 0;
+        for (int at = 0; at < 12; at += 4) {
+            uint32_t v = w >> at & 15;
+            out |= (v < goal ? v + 1 : v > goal ? v - 1 : v) << at;
+        }
+        genesis[i] = out;
+        next.colour[i] = colour(out);
+    }
+}
+void planes_fade(int white) { fading = 1 + white; }
+
 /* As 927A46 and 927AC8 */
 static void step(void)
 {
@@ -52,7 +69,7 @@ static void step(void)
     down += 0x8000;
     line_wave += 8;
     column_wave += 8;
-    colours();
+    if (fading) fade(); else colours();
 }
 
 void planes_show(void)
@@ -62,6 +79,7 @@ void planes_show(void)
     for (int y = 0; y < 224; y++) ((volatile uint16_t *)LINES)[2 * y] = next.line[y] & 0x7FF;
     for (int x = 0; x < 20; x++) ((volatile uint16_t *)COLUMNS)[4 * x] = ((volatile uint16_t *)COLUMNS)[4 * x + 2] = next.column[x] & 0x7FF;
     for (int i = 0; i < 64; i++) ((volatile uint16_t *)VDP2_CRAM_ADDR(0))[i] = next.colour[i];
+    *(volatile uint16_t *)VDP2_VRAM_ADDR(3, 0x1FFFE) = 0x8000 | next.colour[48];    /* behind everything, register 7 at 885A8A */
     step();
 }
 
@@ -96,8 +114,12 @@ void planes_start(const struct planes *from)
     /* A0 has the cells, A1 the columns, B0 the names. */
     vdp2_vram_cycp_set(&(vdp2_vram_cycp_t){.pt = {{.raw = 0xFFFF45FF}, {.raw = 0xCFFFFFFF}, {.raw = 0x01FFFFFF}, {.raw = 0xFFFFFFFF}}});
     vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1);
+}
 
+void planes_reset(void)
+{
     memcpy(genesis, p->colours, sizeof genesis);
+    fading = 0;
     across = 0x800000;
     down = 0;
     line_wave = column_wave = 0;

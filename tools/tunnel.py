@@ -2,6 +2,9 @@
 POLYGONS=1 SCENE=1100 MODE=885850 sh tools/trace.sh ju tests/special.txt x2 1900
 The recording's messages with the buttons go in, and every picture's polygons must come out in the same order with the same corners. Then again from the memory
 that tools/course.py prepares for the Saturn, with the system's area out of bounds.
+--ends: course 4 to the program's own end, lost and won, with the page after it.
+--pal: the runs on Saturn also in Mednafen as PAL. Before --saturn.
+--live: a disc with all courses and live pads in build/special-any, checked in Chevoz with buttons through the emulator's pad.
 --saturn [COURSE ...]: also saturn/special with the memory of these courses and the same buttons, in Chevoz and Mednafen. Needs JANUS_ROOT. Memory after the last picture and
 the polygons must be the host's."""
 import os
@@ -14,7 +17,7 @@ from pathlib import Path
 from course import prepare
 
 ROOT, FIRST = Path(__file__).resolve().parents[1], 436          # the frame whose buttons the first picture uses
-FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other unpacked outlines between dropped slowest'.split()
+FIELDS = 'magic pal done status pictures memory polygons count sum_us worst_us worst_at late most lost sprites other unpacked outlines between dropped slowest course over pads sounds'.split()
 
 
 def pictures(text):
@@ -39,10 +42,35 @@ def main():
     theirs = pictures((run/'polygons.csv').read_text())
     bad = compare('original', theirs, run, count, {}) | compare('prepared', theirs, run, count, {'LOAD': str(run/'course.bin')})
     if '--saturn' in sys.argv:
-        for course in map(int, sys.argv[sys.argv.index('--saturn') + 1:] or '0'):
+        for course in map(int, sys.argv[sys.argv.index('--saturn') + 1:] or ('' if '--ends' in sys.argv else '0')):
             prepare('local/ju.32x', course, 0, run/'course.bin')
             bad |= saturn(run, course, count)
+    if '--ends' in sys.argv:                        # course 4 is over after 675 pictures of this run
+        prepare('local/ju.32x', 4, 0, run/'course.bin')
+        for end in 1, 3: bad |= saturn(run, 4, 5000, end)
+    if '--live' in sys.argv: bad |= live(run)
     return bad
+
+
+def live(run):
+    """Right, left, a jump, pause and on again, then nothing until the course is over and starts again."""
+    import json
+    from disc import build, chevoz
+    courses = []
+    for n in range(12):
+        prepare('local/ju.32x', n, 0, run/'course.bin')
+        courses.append((n, (run/'course.bin').read_bytes()))
+    files, pads, at = media(run, courses), run/'pads.json', 1500
+    steps = [(at, 0x7F, 0xFF), (at + 60, 0xBF, 0xFF), (at + 120, 0xFD, 0xFF), (at + 130, 0xFF, 0xFF), (at + 200, 0xF7, 0xFF), (at + 210, 0xFF, 0xFF), (at + 400, 0xF7, 0xFF), (at + 410, 0xFF, 0xFF)]
+    pads.write_text(json.dumps([{'frame': f, 'set': {'peripheral1': 'pad', 'pad1a': a, 'pad1b': b}} for f, a, b in steps]))
+    good = True
+    for name, frames, want in (('pads', at + 600, {'pads': 0xAC, 'over': 0}), ('again', 16000, {'pads': 0xAC, 'over': 1})):
+        r = dict(zip(FIELDS, struct.unpack_from(f'>{len(FIELDS)}I', chevoz(build('special', 'ntsc', MEDIA=files), 'special', frames, '--input', pads, '--png', run/f'live-{name}.png', '--audio', run/f'live-{name}.wav'))))
+        ok = not r['status'] and not r['lost'] and not r['other'] and all(r[k] == v for k, v in want.items())
+        good &= ok
+        print(f'live {name}: {"good" if ok else "FAILED"}', *(f'{k} {v:x}' if k == 'pads' else f'{k} {v}' for k, v in r.items() if k not in ('magic', 'memory', 'polygons', 'count')))
+    build('special', 'any', MEDIA=files)
+    return not good
 
 
 def picture(run, colours):
@@ -68,11 +96,36 @@ def planes(run, rom):
     return out + rom[0x5AA2:0x5B22] + rom[0x7575C:0x7595C] + rom[0x227B7E:0x227EE4] + bytes(2)
 
 
-def saturn(run, number, count):
-    from disc import build, chevoz, mednafen
+def sounds():
+    """The stage's song and all effects, see tools/bank.py."""
+    import csv
+    from bank import effects, song
+    from play import OUT, sound
+    with open('build/music/songs.csv') as f: row = next(r for r in csv.reader(f) if r[0] == '14')
+    if not (OUT/'sound-song-14').exists() and not (ROOT/'build/n-14/sound.csv').exists():
+        from music import capture
+        capture(0x14)
+    samples, notes = sound('song-14', lambda: song('14', *map(int, row[1:])))[:2]
+    fx, table = sound('effects', lambda: effects()[:2])
+    return [('W_14', samples), ('N_14', notes), ('FX_W', fx), ('FX_D', table)]
+
+
+def media(run, courses, more=()):
+    """SPECIAL.PAK. courses: number and what tools/course.py made."""
     from pack import pack
+    out = ROOT/'build/special'
+    out.mkdir(exist_ok=True)
+    items = [('PLAN', planes(run, (ROOT/'local/ju.32x').read_bytes())), ('PAGE', (run/'result.bin').read_bytes()), *sounds(), *more]
+    for n, course in courses: items += [(f'P_{n:02X}', course[0x40000:]), (f'C_{n:02X}', course[0x1000:0x40000])]
+    (out/'SPECIAL.PAK').write_bytes(pack(items, 512 * 1024))
+    return out
+
+
+def saturn(run, number, count, through=0):
+    """through: 1 on after the course is over, until the program comes back, 3 the same as if the course was won.""" 
+    from disc import build, chevoz, mednafen
     end, course = run/'end.bin', (run/'course.bin').read_bytes()
-    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', str(number), '0', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), SHOW=str(run/'end.frame'), ALL='1'))
+    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', str(number), '0', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), SHOW=str(run/'end.frame'), ALL='1', END=str(through), RESULT=str(run/'result.bin')))
     polygons = lines = outlines = 0
     for line in p.stdout.splitlines():
         if 'sprite' in line or 'shown' in line: continue
@@ -85,19 +138,18 @@ def saturn(run, number, count):
     m = end.read_bytes()
     want = {'done': 1, 'status': 0, 'pictures': min(count, len(p.stderr.splitlines()) + 1),       # fewer when the course is over
              'memory': zlib.crc32(m[0x8000:0x3A900], zlib.crc32(m[0x3800:0x3900])), 'polygons': polygons & 0xFFFFFFFF, 'count': lines, 'outlines': outlines, 'lost': 0, 'other': 0}
-    media = ROOT/'build/special'
-    media.mkdir(exist_ok=True)
     pads = [int(line, 16) for line in (run/'pads.txt').read_text().split()]
-    (media/'SPECIAL.PAK').write_bytes(pack([('PLAN', planes(run, (ROOT/'local/ju.32x').read_bytes())), ('PADS', struct.pack(f'>{count + 1}I', count, *pads)), ('COLR', course[0x40000:]), ('COUR', course[0x1000:0x40000])], 512 * 1024))
+    pads += [0] * (min(count, 1200) - len(pads))
+    files = media(run, [(number, course)], [('TEST', struct.pack(f'>{len(pads) + 3}I', count, number, through, *pads))])
     bad = False
-    for region, run_it in (('ntsc', 'chevoz'), ('ntsc', 'mednafen'), ('pal', 'mednafen')):
-        d = build('special', region, MEDIA=media)
-        raw = chevoz(d, 'special', count * 3 + 1500, '--png', run/'saturn.png') if run_it == 'chevoz' else mednafen(d, 'special', region, f'>{len(FIELDS)}I', count // 5 + 40)
+    for region, run_it in (('ntsc', 'chevoz'), ('ntsc', 'mednafen'), *[('pal', 'mednafen')] * ('--pal' in sys.argv)):
+        d = build('special', region, MEDIA=files)
+        raw = chevoz(d, 'special', min(count, 1200) * 3 + 1500, '--png', run/'saturn.png') if run_it == 'chevoz' else mednafen(d, 'special', region, f'>{len(FIELDS)}I', min(count, 1200) // 5 + 40)
         r = dict(zip(FIELDS, struct.unpack_from(f'>{len(FIELDS)}I', raw)))
         wrong = [f'{k} {r[k]:x} not {v:x}' for k, v in want.items() if r[k] != v]
         bad |= bool(wrong)
         if run_it == 'chevoz': picture(run, course[0x40000:])
-        print(f"course {number}, {run_it} {region}: {wrong or 'memory, polygons and outlines equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}, pictures unpacked {r['unpacked']}, between {r['between']} less {r['dropped']}, slowest drawing {r['slowest']} lines")
+        print(f"course {number}, {run_it} {region}: {wrong or 'memory, polygons and outlines equal'}; {r['pictures']} pictures, {r['sum_us'] / max(r['pictures'], 1) / 1000:.1f} ms each, most {r['worst_us'] / 1000:.1f} at {r['worst_at']}, late {r['late']}, commands up to {r['most']}, sprites {r['sprites']}, pictures unpacked {r['unpacked']}, between {r['between']} less {r['dropped']}, slowest drawing {r['slowest']} lines, sounds {r['sounds']}")
     return bad
 
 

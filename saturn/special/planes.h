@@ -8,4 +8,6 @@ struct planes {             /* made by tools/tunnel.py */
     uint8_t cycles[0x368];  /* 927B7E */
 };
 void planes_start(const struct planes *);
+void planes_reset(void);    /* before each course */
 void planes_show(void);     /* in each vertical blank, also finds the next values */
+void planes_fade(int white);    /* from now on, when a course is over */

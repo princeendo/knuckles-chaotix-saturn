@@ -49,7 +49,7 @@ static u32 rd(u32 a, int n)
     if (a == 0x4020 && n == 1) return io[0x20] = 0;         /* a sound for the 68000, which clears it when it has played it */
     if (a == 0x4005) return 0;                              /* the second processor clears the picture when it reads 2 here, then writes 0 */
     if (a >= 0x4022 && a < 0x4026) { u32 v = pads; if (n == 4) return v; v = a & 2 && a < 0x4024 ? v >> 16 : v; return n == 2 ? v & 0xffff : a & 1 ? v & 255 : v >> 8 & 255; }
-    if (a >= 0x4000 && a < 0x4200) { p = io + (a - 0x4000); return n == 1 ? *p : n == 2 ? get16(p) : get16(p) << 16 | get16(p+2); }
+    if (a >= 0x4000 && a < 0x4400) { p = io + (a - 0x4000); return n == 1 ? *p : n == 2 ? get16(p) : get16(p) << 16 | get16(p+2); }
     die("read",a); return 0;
 }
 static void divide(long long v)
@@ -58,10 +58,14 @@ static void divide(long long v)
     if (!d) { dv[1] = dv[5] = v < 0 ? 0x80000000u : 0x7fffffff; return; }      /* overflow, as the chip gives it */
     long long k = v / d; dv[4] = v % d; dv[1] = dv[5] = k > 0x7fffffff ? 0x7fffffff : k < -0x80000000ll ? 0x80000000u : (u32)k;
 }
+static u8 touched[1 << 18];
+static u32 blanking = 0x6001280;            /* the handler of the vertical blank, which the program sets at 60001F0 */
 static void wr(u32 a, u32 v, int n)
 {
+    if ((a >> 24 & 31) == 6) memset(touched + (a & 0x3ffff),1,n);
     if (a & n - 1) die("odd write",a);
     u32 b = a & 0x1fffffff;
+    if (b == 0x60001f0) { blanking = v; return; }
     if (pc == 0x6004654) corners = 0;
     if ((pc == 0x6004654 || pc == 0x600465e) && corners < 64) corner[corners++] = v;
     if (a >= 0xffffff00 && a < 0xffffff20) {
@@ -268,8 +272,31 @@ static void step(void)
     BAD;
 }
 
+/* What the start of the result page (600038C) unpacks from the cartridge, as address, bytes and data, each to a multiple of 4. An end: address 0. */
+static void result(const char *name)
+{
+    FILE *f = fopen(name,"wb"); u32 end[2] = {0};
+    memset(touched,0,sizeof touched);
+    wr(0x600381c,0x60111e4,4); pr = 0xbeef0000; pc = 0x600038c;
+    while (pc != pr || pr != 0xbeef0000) step();
+    for (u32 a=0, b; a<0x3f000; a=b) {          /* above is the stack */
+        for (b = a; b < 0x3f000 && (touched[b] | touched[b+1] | touched[b+2] | touched[b+3]); b += 4);
+        if (b == a) { b += 4; continue; }
+        u8 head[8]; put16(head,0x600 + (a >> 16)); put16(head+2,a); put16(head+4,b-a >> 16); put16(head+6,b-a);
+        fwrite(head,8,1,f); fwrite(sdram+a,b-a,1,f);
+    }
+    fwrite(end,8,1,f); fclose(f);
+}
+static void load_result(const char *name)
+{
+    FILE *f = fopen(name,"rb"); u8 head[8];
+    while (fread(head,8,1,f) == 1 && head[0]) if (!fread(sdram + ((head[1] & 3) << 16 | get16(head+2)),get16(head+4) << 16 | get16(head+6),1,f)) die("short",0);
+    fclose(f);
+}
+
 int main(int argc, char **argv)
 {
+    int end = getenv("END") ? atoi(getenv("END")) : 0;      /* go on after the course is over: 1, and as if it was won: 3. Needs RESULT then */
     if (argc < 6) return 2;
     FILE *f = fopen(argv[1],"rb"), *in = fopen(argv[2],"r"); if (!f || !in) return 2;
     fseek(f,0,SEEK_END); rom_size = ftell(f); rewind(f); rom = malloc(rom_size); if (fread(rom,1,rom_size,f) != rom_size) return 2;
@@ -279,10 +306,12 @@ int main(int argc, char **argv)
     for (int i=0; i<2; i++) { put16(frame[i]+0x1f0,atoi(argv[3])); put16(frame[i]+0x1f2,atoi(argv[4])); }
     r[15] = 0x6040000 - 64; pr = 0xdead0000; pc = 0x6001110;
     if (getenv("LOAD")) {
-        f = fopen(getenv("LOAD"),"rb"); if (!f || fread(sdram,sizeof sdram,1,f) != 1) return 2;
+        f = fopen(getenv("LOAD"),"rb"); if (!f || fread(sdram,sizeof sdram,1,f) != 1 || fread(io+0x200,0x200,1,f) != 1) return 2;      /* memory, then the colours, which the end fades from */
         fclose(f); guard = 0x1000; pc = 0x6001152; r[15] -= 4;
     }
-    while ((pc != pr || pr != 0xdead0000) && !(guard && pc == 0x6001164)) {       /* 6001164: the course is over */
+    while ((pc != pr || pr != 0xdead0000) && !(guard && !end && pc == 0x6001164)) {       /* 6001164: the course is over */
+        if (pc == 0x6001164 && end & 2) for (int i=0; i<2; i++) put16(frame[i]+0x1fe,1);
+        if (pc == 0x600038c && guard) { load_result(getenv("RESULT")); pc = pr; }
         if (all && pc == 0x600467a) polygon(r[13]);
         if (all && pc == 0x6004abc) {
             printf("%u,lines,%u",picture,r[13] & 255);
@@ -291,7 +320,7 @@ int main(int argc, char **argv)
         }
         if (all && (pc == 0x6001380 || pc == 0x6001f18)) printf("%u,sprite,%x,%d,%d,%u,%u,%u\n",picture,r[4],(int16_t)r[1],(int16_t)r[2],r[3],pc == 0x6001380 ? 256 : r[5],pc == 0x6001380 ? 256 : r[6]);
         if (pc == 0x6004b10) {
-            if (getenv("START")) { f = fopen(getenv("START"),"wb"); fwrite(sdram,sizeof sdram,1,f); fwrite(io+0x200,0x200,1,f); return fclose(f); }
+            if (getenv("START")) { f = fopen(getenv("START"),"wb"); fwrite(sdram,sizeof sdram,1,f); fwrite(io+0x200,0x200,1,f); fclose(f); if (getenv("RESULT")) result(getenv("RESULT")); return 0; }
             if (picture) fprintf(stderr,"%u %llu\n",picture,done-before);
             if (picture++ == last) break;
             if (fscanf(in,"%x",&pads) != 1) pads = 0;
@@ -299,7 +328,7 @@ int main(int argc, char **argv)
         }
         if (pc == 0x6001234) {
             u32 keep[16], back = pr, mh = mach, ml = macl, flags = sr();
-            memcpy(keep,r,sizeof r); pr = 0xbeef0000; pc = 0x6001280;
+            memcpy(keep,r,sizeof r); pr = 0xbeef0000; pc = blanking;
             while (pc != 0xbeef0000) step();
             memcpy(r,keep,sizeof r); pr = back; mach = mh; macl = ml; set_sr(flags); pc = 0x6001234;
         }

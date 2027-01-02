@@ -144,17 +144,20 @@ static void poke(void) {
             || (sscanf(p," %u:%x=%x%n",&at,&a,&d,&n) == 3 && (to = at, 1))); p += n)
         if (at <= frame && frame <= to) ((unsigned char *)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM))[(a&0xffff)^1] = d;
 }
-/* SONG="frame number" asks the sound driver for one song or effect before that frame, as the game's routine at 0x8F6E76 does. */
+/* SONG="frame number [frame number ...]" asks the sound driver for songs or effects before those frames, as the game's routine at 0x8F6E76 does. */
 static int request(void) {
     unsigned at, n;
-    if (!song) return 1;
-    if (sscanf(song,"%u %x",&at,&n) != 2) return 0;
+    int used;
+    const char *p = song;
+    if (!p) return 1;
     unsigned char *memory = dlsym(RTLD_DEFAULT,"PicoMem");
     if (!memory) return 0;
     unsigned char *z80 = memory + 0x20000;      /* struct PicoMem: 64 KiB RAM, 64 KiB VRAM, then Z80 RAM */
-    if (at == frame && n < 0x2a) z80[0x3f] = 0x80, z80[0x1c0a] = z80[0x1c0b] = z80[0x1c0c] = n;
-    else if (at == frame) z80[0x1c0a] = n;     /* an effect takes one free place */
-    return 1;
+    for (; sscanf(p,"%u %x%n",&at,&n,&used) == 2; p += used) {
+        if (at == frame && n < 0x2a) z80[0x3f] = 0x80, z80[0x1c0a] = z80[0x1c0b] = z80[0x1c0c] = n;
+        else if (at == frame) z80[0x1c0a] = n;     /* an effect takes one free place */
+    }
+    return p != song;
 }
 /* "frame p1 [p2]" with hexadecimal masks */
 static int event(FILE *route, unsigned *at, unsigned *mask) {

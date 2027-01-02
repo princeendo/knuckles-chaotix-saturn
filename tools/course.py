@@ -1,6 +1,6 @@
 """Prepare the special stage's memory for the Saturn: course.py IMAGE.32x COURSE CHARACTER OUT
 tools/sh2.c runs the original's start, which loads and unpacks the course. The one routine that a picture uses from the area that is the Saturn
-system's own then moves, and the one table that it reads from the cartridge comes along. OUT holds 0x6000000 to 0x603FFFF, then the 256 colours. Private: it is made from the owner's image."""
+system's own then moves, and the one table that it reads from the cartridge comes along. result.bin next to OUT is what the page after a won course unpacks. OUT holds 0x6000000 to 0x603FFFF, then the 256 colours. Private: it is made from the owner's image."""
 import os
 import struct
 import subprocess
@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE, FIRST, LAST, NEW = 0x6000000, 0x4E8, 0x700, 0x2300        # the routine for numbers, and a place that only other modes use
 TABLE, PLACE = 0x80000, 0x2600                                 # 256 bytes of the cartridge, and where they go
-CALLS = (0x5BA4, 0xA998), (0x5BA6, 0xA98C)                      # distances to it, from 0x6005B5E and 0x6005B6A
+CALLS = (0x5BA4, 0xA998), (0x5BA6, 0xA98C), (0x7612, 0x90C8)    # distances to it, from 0x6005B5E, 0x6005B6A and 0x60075E4
 
 
 def move(memory, rom):
@@ -34,7 +34,7 @@ def move(memory, rom):
 
 def prepare(image, course, character, out):
     out = Path(out).resolve()
-    subprocess.run([ROOT/'build/sh2', image, '/dev/null', str(course), str(character), '1'], check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, START=str(out)))
+    subprocess.run([ROOT/'build/sh2', image, '/dev/null', str(course), str(character), '1'], check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, START=str(out), RESULT=str(out.with_name('result.bin'))))
     out.write_bytes(move(out.read_bytes(), Path(image).read_bytes()))
 
 

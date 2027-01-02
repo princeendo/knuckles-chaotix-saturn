@@ -66,7 +66,7 @@ How to read this list:
 ## X. Special and bonus stages
 
 - [x] X1. Drawing test for the 3D special stage on Saturn. `tools/special.py` draws the original's own polygons with VDP1: at most 18.2 ms of the 33 ms that a picture has, in three pictures of course 0 and two emulators. Not in it: the 3D arithmetic, players, spheres, score, the planes behind and the line walls. See docs/composition.md.
-- [ ] X2. Special stage rules, controls, objects and rewards. Steps in docs/special.md; 1 to 4 of 8 done: the original's own program runs on the Saturn with the same memory and polygons as on the host, with sprites and background, 8 ms of 33 for a picture. Shown at 60 pictures a second in the emulators, the game still at 30 steps.
+- [ ] X2. Special stage rules, controls, objects and rewards. Steps in docs/special.md; 1 to 6 of 8 done: the original's own program runs on the Saturn with the same memory and polygons as on the host, with sprites and background, 8 ms of 33 for a picture. Shown at 60 pictures a second in the emulators, the game still at 30 steps. Live pads, song, effects and both ends of a course work in Chevoz. Open: the way in from the game and out again, rewards, character and pad of who entered.
 - [ ] X3. Six special stage courses, and the same with line walls, for one and two players.
 - [ ] X4. Bonus stage. Mode 0x50 at 0x8BCC9A, seen running.
 
