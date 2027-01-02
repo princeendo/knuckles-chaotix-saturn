@@ -5,6 +5,7 @@
 #include <string.h>
 #include "../common/disc.h"
 #include "../common/pack.h"
+#include "planes.h"
 
 #define VDP1REG(a) (*(volatile uint16_t *)(0x25D00000 + (a)))
 #define COMMAND(n) ((volatile uint16_t *)(0x25C00000 + 32 * (n)))
@@ -16,6 +17,7 @@ struct result {
 static uint8_t directory[PACK_SECTOR] __attribute__((aligned(16)));
 static uint32_t pads[PACK_SECTOR] __attribute__((aligned(16)));          /* count, then a long for each picture */
 static uint16_t colours[PACK_SECTOR / 2] __attribute__((aligned(16)));
+static union { struct planes data; uint8_t sectors[41 * PACK_SECTOR]; } planes __attribute__((aligned(16)));
 static uint8_t registers[0x400] __attribute__((aligned(16)));            /* stands for 0x20004000 */
 static uint16_t shown_flag;                                              /* stands for 0x240001FE */
 static volatile uint32_t fields;
@@ -23,7 +25,13 @@ static uint32_t changed, side, at, hash;
 static uint32_t window[3];                              /* what the list has as its window, as at 6003834 */
 static cpu_perf_t perf;
 
-static void field(void *work) { (void)work; fields++; }
+static volatile int planes_on;
+static void field(void *work)
+{
+    (void)work;
+    fields++;
+    if (planes_on) planes_show();
+}
 static int read_disc(void *context, uint32_t sector, uint32_t count, void *to) { return disc_read(*(uint32_t *)context + sector, count, to); }
 
 static uint32_t crc(const uint8_t *p, const uint8_t *end, uint32_t c) { return pack_crc(c, p, end - p); }
@@ -35,10 +43,10 @@ static void report(void)
         while (!(VDP1REG(0x10) & 2)) ;
         VDP1REG(4) = 0;
         VDP1REG(2) = 3;
+        planes_on = 0;
     }
     result.polygons = hash;
     result.memory = crc((uint8_t *)0x6008000, (uint8_t *)0x603A900, crc((uint8_t *)0x6003800, (uint8_t *)0x6003900, 0));
-    memcpy((void *)VDP2_VRAM_ADDR(0, 0), (void *)0x6001000, 0x3A000);       /* to look at after a difference, in the emulators that dump video memory only */
     result.done = 1;
     for (;;) {                                          /* for emulators that dump video memory only */
         for (unsigned i = 0; i < sizeof result / 2; i++) ((volatile uint16_t *)VDP2_VRAM_ADDR(3, 0x1F000))[i] = ((volatile uint16_t *)&result)[i];
@@ -59,6 +67,15 @@ static void begin(void)
     window[2] = 0;
     volatile uint16_t *c = command();
     for (int i = 0; i < 14; i++) c[i] = clear[i];
+    static const int16_t edge[4][4] = {{0, 0, 319, 3}, {0, 220, 319, 223}, {0, 4, 15, 219}, {304, 4, 319, 219}};    /* black, sprites of the Genesis there */
+    for (int i = 0; i < 4; i++) {
+        const int16_t *e = edge[i];
+        c = command();
+        c[0] = 4;
+        c[2] = 0xC0;
+        c[3] = 3 << 14 | 63;
+        c[6] = c[12] = e[0]; c[7] = c[9] = e[1]; c[8] = c[10] = e[2]; c[11] = c[13] = e[3];
+    }
 }
 
 /* The list is complete: show it after the one before has been drawn and has stayed long enough. Does not wait for the change itself. */
@@ -244,6 +261,7 @@ void user_init(void)
 {
     vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_NONE, VDP2_TVMD_HORZ_NORMAL_A, VDP2_TVMD_VERT_224);
     vdp2_cram_mode_set(VDP2_CRAM_MODE_1);
+    vdp2_vram_control_set(&(vdp2_vram_ctl_t){.vram_mode = VDP2_VRAM_CTL_MODE_PART_BANK_BOTH});
     vdp2_tvmd_display_set();
     vdp_sync_vblank_in_set(field, 0);
 }
@@ -260,11 +278,12 @@ void main(void)
     result.status = disc_find("SPECIAL.PAK", &start, &bytes) ? PACK_IO : pack_open(&pack, read_disc, &start, bytes, directory);
     if (!result.status) result.status = pack_load(&pack, "PADS", pads, sizeof pads, NULL);
     if (!result.status) result.status = pack_load(&pack, "COLR", colours, sizeof colours, NULL);
+    if (!result.status) result.status = pack_load(&pack, "PLAN", &planes, sizeof planes, NULL);
     if (!result.status) result.status = pack_load(&pack, "COUR", (void *)0x6001000, 0x3F000, NULL);
     if (result.status) report();
     patch();
 
-    vdp2_vram_cycp_clear();
+    planes_start(&planes.data);
     vdp2_sprite_priority_set(3, 4);
     vdp2_regs_get()->spctl = 0;                         /* type 0: two priority bits, 11 colour bits */
     vdp2_scrn_back_color_set(VDP2_VRAM_ADDR(3, 0x1FFFE), (rgb1555_t){.raw = 0x8000});
@@ -281,6 +300,7 @@ void main(void)
     VDP1REG(4) = 2;                                     /* draw after each change */
     VDP1REG(2) = 3;
     changed = fields;
+    planes_on = 1;
     texture = 32 * (2 + 2 * LIST);
     begin();
     cpu_perf_clear(&perf);

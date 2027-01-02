@@ -1,5 +1,5 @@
 """Check tools/sh2.c, the special stage's 3D program on the host, against a recording of the original. Needs
-POLYGONS=1 MODE=885850 sh tools/trace.sh ju tests/special.txt x2 1900
+POLYGONS=1 SCENE=1100 MODE=885850 sh tools/trace.sh ju tests/special.txt x2 1900
 The recording's messages with the buttons go in, and every picture's polygons must come out in the same order with the same corners. Then again from the memory
 that tools/course.py prepares for the Saturn, with the system's area out of bounds.
 --saturn: also saturn/special with that memory and the same buttons, in Chevoz and Mednafen. Needs JANUS_ROOT. Memory after the last picture and
@@ -35,7 +35,7 @@ def main():
     count = (max(sent) - FIRST) // 2 - 4
     (run/'pads.txt').write_text('\n'.join(sent.get(FIRST + 2 * n, '0') for n in range(count)))
     subprocess.run(['cc', '-O2', '-w', 'tools/sh2.c', '-o', 'build/sh2'], cwd=ROOT, check=True)
-    prepare('local/ju.32x', 0, 3, run/'course.bin')
+    prepare('local/ju.32x', 0, 0, run/'course.bin')
     theirs = pictures((run/'polygons.csv').read_text())
     bad = compare('original', theirs, run, count, {}) | compare('prepared', theirs, run, count, {'LOAD': str(run/'course.bin')})
     return bad | ('--saturn' in sys.argv and saturn(run, count))
@@ -53,11 +53,22 @@ def picture(run, colours):
     print(f'last picture: {len(bad)} of {len(drawn)} dots differ, {len(far)} of them from every neighbour too')
 
 
+def planes(run, rom):
+    """struct planes of saturn/special/planes.h: cells and maps from the recording, tables from the cartridge."""
+    from scene import chunks, swap
+    vram = swap(chunks((run/'scene.state').read_bytes())[3])
+    out = vram[:0xC000]
+    for base in (0xC000, 0xE000):
+        rows = [[(n >> 12 & 1) << 31 | (n >> 11 & 1) << 30 | (n >> 13 & 3) << 16 | n & 0x7FF for n in struct.unpack_from('>32H', vram, base + 64 * y)] for y in range(32)]
+        out += b''.join(struct.pack('>64I', *row, *row) for row in rows * 2)
+    return out + rom[0x5AA2:0x5B22] + rom[0x7575C:0x7595C] + rom[0x227B7E:0x227EE4] + bytes(2)
+
+
 def saturn(run, count):
     from disc import build, chevoz, mednafen
     from pack import pack
     end, course = run/'end.bin', (run/'course.bin').read_bytes()
-    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '3', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), SHOW=str(run/'end.frame'), ALL='1'))
+    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '0', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, LOAD=str(run/'course.bin'), SAVE=str(end), SHOW=str(run/'end.frame'), ALL='1'))
     polygons = lines = 0
     for line in p.stdout.splitlines():
         if 's' in line: continue
@@ -70,7 +81,7 @@ def saturn(run, count):
     media = ROOT/'build/special'
     media.mkdir(exist_ok=True)
     pads = [int(line, 16) for line in (run/'pads.txt').read_text().split()]
-    (media/'SPECIAL.PAK').write_bytes(pack([('PADS', struct.pack(f'>{count + 1}I', count, *pads)), ('COLR', course[0x40000:]), ('COUR', course[0x1000:0x40000])], 512 * 1024))
+    (media/'SPECIAL.PAK').write_bytes(pack([('PLAN', planes(run, (ROOT/'local/ju.32x').read_bytes())), ('PADS', struct.pack(f'>{count + 1}I', count, *pads)), ('COLR', course[0x40000:]), ('COUR', course[0x1000:0x40000])], 512 * 1024))
     bad = False
     for region, run_it in (('ntsc', 'chevoz'), ('ntsc', 'mednafen'), ('pal', 'mednafen')):
         d = build('special', region, MEDIA=media)
@@ -84,7 +95,7 @@ def saturn(run, count):
 
 
 def compare(name, theirs, run, count, options):
-    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '3', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, **options))
+    p = subprocess.run(['build/sh2', 'local/ju.32x', run/'pads.txt', '0', '0', str(count)], cwd=ROOT, capture_output=True, text=True, check=True, env=dict(os.environ, **options))
     ours = pictures(p.stdout)
     same = 0
     while same < min(len(theirs), len(ours)) and theirs[same] == ours[same]: same += 1
