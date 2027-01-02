@@ -13,7 +13,7 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { PICTURES = 704 * 1024, PAGE = 2048, LIST = 2048, PAGES = 124, MORE = 24, BLOCK = 146 * 1024,
+enum { PICTURES = 704 * 1024, PAGE = 2048, LIST = 2048, PAGES = 124, MORE = 24, BLOCK = 150 * 1024,
        BONUS_PAGES = 104 * 1024, BONUS_CODE = BONUS_PAGES + 68 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
@@ -26,7 +26,7 @@ static uint8_t zone_code[BLOCK] __attribute__((aligned(2048), used));           
 static uint8_t zone_pages[LIST + PAGES * PAGE] ALIGNED, more_pages[LIST + MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
 static uint8_t rows[8192] LOW, cast_rows[2][4096] LOW;                               /* pictures of the zone and the two characters */
 static struct art arts[1024] LOW;
-static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(24576)] LOW, effect[SECTORS(28672)] LOW;
+static uint8_t directory[PACK_HEAD * PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(24576)] LOW, effect[SECTORS(28672)] LOW;
 static struct layout hidden;                /* no 32X pictures, while they are not loaded */
 static int loading, wanted, playing = -1;   /* loading: 1 before a title card, 2 after the bonus stage. Songs */
 static cpu_perf_t perf;
@@ -172,6 +172,14 @@ static void map(const uint8_t *from, int on)
     for (uint32_t i = 0; i < page[0]; i++) game_page[page[1 + i]] = on ? from + LIST + PAGE * i : NULL;
 }
 
+/* What the disc has for the mode that runs or comes next: a zone, or 0x10 and the mode / 8 for what is not a stage. A demo takes its zone later. */
+static int set(void)
+{
+    static const uint8_t demo[] = {4, 3, 0, 6, 2};          /* as at 0x9275FA */
+    int mode = game_ram[0xdfdf] & 0x78, next = game_ram[0xffd0] + 1;
+    return mode == 0x18 || mode == 0x58 ? game_ram[0xdff3] : mode == 0x38 ? demo[next < 5 ? next : 0] : 0x10 + mode / 8;
+}
+
 /* Before a mode starts: the game's data that only its loading reads goes where the pictures were. */
 RARE void game_enter(void)
 {
@@ -185,7 +193,9 @@ RARE void game_enter(void)
     hidden = *(const struct layout *)layout;
     hidden.count = 0;
     picture_art(&hidden, arts, NULL, 0);
-    int zone = game_ram[0xdff3];
+    if (here == 0x10) picture_none();           /* the SEGA screen and the title leave theirs, a stage has closed the picture */
+    int zone = set();
+    if (zone > 0x10) zone = 0x10;               /* one code for all of them */
     if (zone != 7 && zone != here) {            /* a zone's code and data hold what the World Entrance needs too */
         here = zone;
         game_block = NULL;
@@ -327,18 +337,19 @@ static int characters(void)
 RARE static void loaded(void)
 {
     uint32_t size;
-    int zone = game_ram[0xdff3];
+    int front = (game_ram[0xdfdf] & 0x78) < 0x18, zone = front ? set() : game_ram[0xdff3];
     map(pictures, 0);
     need(get("A_00", zone, rows, sizeof rows, &size));
     count[0] = size / sizeof(struct art);
     need(get("L_00", zone, layout, sizeof layout, NULL));
     need(get("S_00", zone, pictures, sizeof pictures, &size));      /* passes through to VDP1 memory */
     picture_art((const struct layout *)layout, arts, pictures, size);
-    characters();
+    if (front) count[1] = count[2] = 0, place[0] = place[1] = PICTURES;
+    else characters();
     gather();
     uint32_t at = 0, crc;
     for (const char *name = "P_00\0C_00\0X_00"; *name; name += 5) {   /* one after the other: pictures of all acts, title card, boss */
-        char id[5] = {name[0], '_', '0', "01234567"[zone], 0};
+        char id[5] = {name[0], '_', '0' + (zone >> 4), "01234567"[zone & 7], 0};
         if (!pack_find(&pack, id, &(uint32_t){0}, &size, &crc)) continue;
         if (*name == 'P' || *name == 'C' && loading == 1 || *name == 'X' && game_ram[0xdff5] == 5) need(get(id, -1, pictures + at, place[1] - at, NULL));
         at += size;
@@ -406,9 +417,10 @@ void user_init(void)
 void game_frame(void)
 {
     uint32_t handler = (uint32_t)game_ram[0xc033] << 16 | game_ram[0xc034] << 8 | game_ram[0xc035];
-    int fresh = loading && (handler == CARD || handler == PLAY);
+    int front = (game_ram[0xdfdf] & 0x78) < 0x18;           /* the SEGA screen and the title have unpacked all before they show anything */
+    int fresh = loading && (handler == CARD || handler == PLAY || front);
     if (fresh) loaded();
-    else if (!loading && handler != BONUS && characters()) { gather(); picture_recast(); fresh = 1; }
+    else if (!loading && handler != BONUS && !front && characters()) { gather(); picture_recast(); fresh = 1; }
     picture_sprites();
     if (!loading) song_part();
     cpu_perf_stop(&perf);
@@ -470,7 +482,7 @@ void main(void)
     need(get("L_00", 0, layout, sizeof layout, NULL));
     hidden = *(const struct layout *)layout;
     picture_start(&hidden, arts, NULL, 0, pictures);
-    if (!back) game_new(0x18, log ? log->zone : 0, log ? log->act : 1);
-    if (log && !back) { game_ram[0xe039] = log->who[0]; game_ram[0xe03b] = log->who[1]; }
+    if (!back) { if (log && log->act == 255) game_new(0, 7, 5); else game_new(0x18, log ? log->zone : 0, log ? log->act : 1); }
+    if (log && !back && log->act != 255) { game_ram[0xe039] = log->who[0]; game_ram[0xe03b] = log->who[1]; }
     game_run();
 }

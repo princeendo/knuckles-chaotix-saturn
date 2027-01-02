@@ -9,13 +9,13 @@ import zlib
 from pathlib import Path
 
 SECTOR = 2048
-ENTRIES = 126
 
-def pack(entries, slot):
-    """entries is a list of (four-character id, bytes)."""
-    if not 0 < len(entries) <= ENTRIES or len({i for i, _ in entries}) != len(entries):
-        raise ValueError('need 1 to 126 entries with unique ids')
-    index, body, sector = b'', b'', 1
+def pack(entries, slot, head=1):
+    """entries is a list of (four-character id, bytes), head is PACK_HEAD in saturn/common/pack.h."""
+    most = 128 * head - 2
+    if not 0 < len(entries) <= most or len({i for i, _ in entries}) != len(entries):
+        raise ValueError(f'need 1 to {most} entries with unique ids')
+    index, body, sector = b'', b'', head
     for name, data in entries:
         padded = data + bytes(-len(data) % SECTOR)
         if len(name) != 4 or not name.isascii() or not data:
@@ -25,9 +25,9 @@ def pack(entries, slot):
         index += struct.pack('>4s3I', name.encode(), sector, len(data), zlib.crc32(data))
         body += padded
         sector += len(padded) // SECTOR
-    head = struct.pack('>4s2I', b'KCP1', len(entries), sector)
-    index = index.ljust(SECTOR - 16, b'\0')
-    return head + struct.pack('>I', zlib.crc32(head + index)) + index + body
+    first = struct.pack('>4s2I', b'KCP1', len(entries), sector)
+    index = index.ljust(head * SECTOR - 16, b'\0')
+    return first + struct.pack('>I', zlib.crc32(first + index)) + index + body
 
 if __name__ == '__main__':
     out, slot, *items = sys.argv[1:]

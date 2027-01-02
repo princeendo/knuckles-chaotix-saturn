@@ -26,9 +26,10 @@ from engine import DISPLAY, art, placed, sizes, layout, page, pages, translate
 from pack import pack
 from scene import Genesis, Mars, chunks
 
-OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '06', '07', '09', '13', '1a', '1b', '1d', '20', '29')
+OUT, SONGS = Path('build/play'), ('01', '02', '03', '04', '05', '06', '07', '09', '0d', '0e', '13', '1a', '1b', '1d', '20', '29')
 BOSSES = {0: 'boss-00', 1: 'boss-10', 2: 'boss-20', 3: 'boss-30', 4: 'boss-40'}          # made with SCENE=3600 python3 tools/tours.py boss-00 ..., and the same as early-00 ... with SCENE=1640
-STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 7: 'end-01', 11: 'bonus-01'}      # 11: the bonus stage, made with SCENE=1500 python3 tools/tours.py bonus-01
+STATES = {0: 'act-01', 1: 'act-11', 2: 'act-21', 3: 'act-31', 4: 'act-41', 5: 'act-51', 6: 'act-61', 7: 'end-01', 11: 'bonus-01', 16: 'front-250', 17: 'front-900'}      # 11: the bonus stage, made with SCENE=1500 python3 tools/tours.py bonus-01. From 16 on a mode that is not a stage, docs/front.md
+FRONT = {16: {0x30, 0x51}, 17: {0x15, 0x16, 0x19, 0x54, 0x55, 0x6C}}         # their groups of pictures
 POSES = {0: 91, 1: 112, 2: 112, 3: 124, 4: 110, 5: 45, 6: 44, 7: 105}      # how the World Entrance shows the characters nobody plays
 FIELDS = '''magic pal done status passes crc worst_us worst_at fields unfinished outside lost lost_count unknown no_art loads starts sounds songs pads late wanted streamed song_wait song_dropped'''.split()
 FORMAT, SLOT = f'>{len(FIELDS)}I', 704 * 1024
@@ -52,9 +53,9 @@ def pictures(rom, hits):
         state = chunks((Path('build')/name/'scene.state').read_bytes())
         m = Mars(state, rom)
         place = lambda g: m.long(0x6003614 + 4 * g) >> 24
-        groups = {g for g in range(16, 114) if z < 11 and place(g) == 6} | {int(l[2:], 16) for h in (hits if z == 7 else hits[-1:] if z == 11 else hits[z:z + 1]) for l in h if l[0] == ('H' if z == 7 else 'G')}
+        groups = FRONT[z] if z in FRONT else {g for g in range(16, 114) if z < 11 and place(g) == 6} | {int(l[2:], 16) for h in (hits if z == 7 else hits[-1:] if z == 11 else hits[z:z + 1]) for l in h if l[0] == ('H' if z == 7 else 'G')}
         groups.discard(0x40)                    # title cards: of the six names only the zone's own
-        names = {(0x40, n) for n in (0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 15, (8, 12, 10, 11, 9, 16)[z])} if z < 6 else set()
+        names = {(0x40, n) for n in (0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 15, (8, 12, 10, 11, 9, 16, 16)[z])} if z < 7 else set()
         own = []                                # unpacked for the boss. Some use the same place one after the other, so the earlier recording goes first
         for name in (BOSSES[z].replace('boss', 'early'), BOSSES[z]) if z in BOSSES else ():
             path = Path('build')/name/'scene.state'
@@ -62,6 +63,9 @@ def pictures(rom, hits):
             boss = Mars(chunks(path.read_bytes()), rom)
             own.append((boss, {g for g in groups if g > 15 and place(g) == 2 and boss.long(0x6003614 + 4 * g) >> 24 == 6}))
             groups -= own[-1][1]
+        if z == 17:                             # Metal Sonic is unpacked with other colours after the first recording
+            own.append((Mars(chunks(Path('build/front-1700/scene.state').read_bytes()), rom), {0x16}))
+            groups = groups - {0x16}
         rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
         parts = [pics]                          # then the title card, and the boss, which only act 5 loads
         for boss, its in [(m, names)] + own:
@@ -74,9 +78,9 @@ def pictures(rom, hits):
             big = [(f'{g:x}', n, size) for (g, n), size in sizes(late) if size > 23808]
             print(f'zone {z}: {len(late) // 16} of a boss, groups {[f"{g:x}" for g in sorted(its)]}, {len(more):,} bytes', f', TOO LARGE {big}' if big else '')
         print(f'zone {z}: {len(rows) // 16} pictures, {len(stay):,} and {len(pics):,} bytes')
-        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': parts[0]}
+        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': b''.join(parts) if z in FRONT else parts[0]}
         if names: items[f'C_{z:02X}'] = parts[1]
-        if any(parts[2:]): items[f'X_{z:02X}'] = b''.join(parts[2:])
+        if any(parts[2:]) and z not in FRONT: items[f'X_{z:02X}'] = b''.join(parts[2:])
     m.sdram = m.sdram[:0x4B00] + bytes([18] * 16) + m.sdram[0x4B10:]           # as if each were the first of the two, then without that place
     for n in range(8):
         items[f'K_{n:02X}'], (_, pics) = art(m, {p for g in (n, n + 8) for p in numbers(m, g)})
@@ -112,8 +116,9 @@ def near(hits, room):
 def make():
     OUT.mkdir(parents=True, exist_ok=True)
     rom, items = Path('local/ju.32x').read_bytes(), {}
-    hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in (0, 1, 2, 3, 4, 5)] + [set(Path('build/hit/bonus.txt').read_text().splitlines())]
-    loaded = [near(h, 124 + 24) for h in hits[:6]]                             # PAGES and MORE in saturn/play/main.c
+    hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in range(7)]
+    hits += [{{'U': 'F', 'V': 'D'}[l[0]] + l[1:] for l in Path('build/hit/front.txt').read_text().splitlines() if l[0] in 'UV'}, set(Path('build/hit/bonus.txt').read_text().splitlines())]      # after the zones what runs outside the stages, 0x10 in the pack, and the bonus stage, 0x0B
+    loaded = [near(h, 124 + 24) for h in hits[:8]]                             # PAGES and MORE in saturn/play/main.c
     for z, h in enumerate(hits[:5]): items[f'R_{z:02X}'] = paged(rom, sorted(set(pages(Path(f'build/hit/bonus{z}.txt').read_text().splitlines(), 'R')) - set(sum(loaded[z], []))))      # what the way back from the bonus stage reads
     items |= pictures(rom, hits)
     with open('build/music/songs.csv') as f: rows = {r[0]: r for r in csv.reader(f)}
@@ -123,10 +128,10 @@ def make():
     translate(OUT, *hits)
     items['G_0B'] = paged(rom, sum(near(hits.pop(), 33), []))
     if len(items['P_0B']) > 102 * 1024 or len(items['G_0B']) > 68 * 1024: raise SystemExit('the bonus stage is too large for its places in saturn/play/main.c')
-    for z, h in enumerate(hits):
-        all_pages = sum(loaded[z], [])
+    for n, h in enumerate(hits):
+        z, all_pages = n if n < 7 else 16, sum(loaded[n], [])
         items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, all_pages[:124]), paged(rom, all_pages[124:])
-        print(f'zone {z}: {len(loaded[z][0])} pages and {len(loaded[z][1])} next to them')
+        print(f'zone {z}: {len(loaded[n][0])} pages and {len(loaded[n][1])} next to them')
         if len(all_pages) > 124 + 24: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
         items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(all_pages)))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
@@ -137,15 +142,15 @@ def blocks(d):
     """What only one or two zones run, linked for its place in the program."""
     gcc, at = [tools()[0]/'bin/sh2eb-elf-gcc', '-m2', '-O2', '-w'], 0x06000000 + symbol('zone_code', d/'symbols.txt')
     low = next(int(l.split()[0], 16) for l in (d/'symbols.txt').read_text().splitlines() if re.search(r' _pictures\b', l) and l.startswith('002'))
-    for n in range(7): (OUT/f'block-{n}.ld').write_text(f'SECTIONS {{ .text {at if n < 6 else low + 172 * 1024:#x} : {{ KEEP(*(.head)) *(.text* .rodata* .data* .bss* COMMON) }} /DISCARD/ : {{ *(*) }} }}')
+    for n in range(9): (OUT/f'block-{n}.ld').write_text(f'SECTIONS {{ .text {at if n < 8 else low + 172 * 1024:#x} : {{ KEEP(*(.head)) *(.text* .rodata* .data* .bss* COMMON) }} /DISCARD/ : {{ *(*) }} }}')
     def one(z):
         subprocess.run([*gcc, '-DM68C_PAGES', '-DSLOW=', '-Itools', '-c', OUT/f'code-{z}.c', '-o', OUT/f'block-{z}.o'], check=True)
         subprocess.run([*gcc, '-nostdlib', '-nostartfiles', '-T', OUT/f'block-{z}.ld', f'-Wl,-R,{d}/play.elf', OUT/f'block-{z}.o', '-lgcc', '-o', OUT/f'block-{z}.elf'], check=True)
         subprocess.run([tools()[0]/'bin/sh2eb-elf-objcopy', '-O', 'binary', OUT/f'block-{z}.elf', OUT/f'block-{z}.bin'], check=True)
         return (OUT/f'block-{z}.bin').read_bytes()
-    with ThreadPoolExecutor(6) as pool: made = {f'B_{z if z < 6 else 11:02X}': b for z, b in enumerate(pool.map(one, range(7)))}      # the last is the bonus stage's, at BONUS_CODE in saturn/play/main.c
+    with ThreadPoolExecutor(6) as pool: made = {f'B_{z if z < 7 else {7: 16, 8: 11}[z]:02X}': b for z, b in enumerate(pool.map(one, range(9)))}      # the last is the bonus stage's, at BONUS_CODE in saturn/play/main.c
     print('blocks', *(f'{len(b):,}' for b in made.values()), 'bytes')
-    if max(map(len, made.values())) > 146 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
+    if max(map(len, made.values())) > 150 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
     return made
 
 
@@ -159,7 +164,7 @@ def disc(items, region, log=None, won=0):
     test = [('TEST', struct.pack(f'>{len(pads) + 3}I', 1 << 30, 0, 1 | won << 1, *pads))] if log else []
     special = image(build('special', region, MEDIA=tunnel.media(run, disc.courses[0], disc.courses[1] + test)), 'special')
     def made(more, game=b'-'):
-        (media/'PLAY.PAK').write_bytes(pack(list((items | {'SPEC': special} | more).items()) + ([('TEST', log)] if log else []), SLOT))
+        (media/'PLAY.PAK').write_bytes(pack(list((items | {'SPEC': special} | more).items()) + ([('TEST', log)] if log else []), SLOT, 2))
         (media/'SPECIAL.PAK').write_bytes(tunnel.media(run, disc.courses[0], [*disc.courses[1], *test, ('GAME', game)]).joinpath('SPECIAL.PAK').read_bytes())
         return build('play', region, MEDIA=media, CODE=OUT/'code.c')
     more = blocks(made({}))                     # the program first, the blocks call into it
@@ -252,7 +257,19 @@ def pause(items, zone, passes=1700):
     return report(f'zone {zone}, pauses, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
 
 
+def front(items, passes):
+    """From the SEGA screen on without a button: title, demo 3-2, and so on with the other four. All need 21,922 passes."""
+    print(subprocess.run(['build/m68c_check', 'local/ju.32x', os.devnull, os.devnull], check=True, capture_output=True, text=True,
+                         env=dict(os.environ, BOOT='0,7,5', KEEP='-1', IDLE='1', ROAM=f'1,{passes}', LOG=str(OUT/'log'))).stdout.strip().replace('\n', ', '))
+    log = (OUT/'log').read_bytes()
+    crc = int.from_bytes(log[-4:], 'big')
+    d = disc(items, 'ntsc', struct.pack('>2I4B2H', passes, crc, 7, 255, 0, 0, 0, 0) + log[:-4])
+    good = report('front, Chevoz', chevoz(d, 'play', passes * 5 // 4 + 2400, '--png', OUT/'front.png', '--audio', OUT/'front.wav'), passes, crc)[0]
+    return report('front, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
+
+
 def main():
+    if '--front' in sys.argv: return not front(make(), int(sys.argv[sys.argv.index('--front') + 1]))
     if '--pause' in sys.argv:
         items = make()
         return not all([pause(items, z) for z in map(int, sys.argv[sys.argv.index('--pause') + 1:] or '01234')])

@@ -23,15 +23,15 @@ static u16 shown[VIDEO/2], *seen;
 void video_put(int kind, u32 at, u32 v) { shown[(kind == VIDEO_TILES ? 0 : kind == VIDEO_COLOURS ? 65536 : 65536+128)/2 + at/2] = v; }
 /* Display lists, walked as saturn/engine/picture.c does, to find commands that it does not know. */
 static u8 list[2048]; static u32 list_size, other[256]; static u8 icons[3];
-static u8 groups[256];                                      /* pictures the lists name: 1 in a stage, 2 in the World Entrance. For tools/cover.py */
+static u8 groups[256];                                      /* pictures the lists name: 1 in a stage, 2 in the World Entrance, 4 in the bonus stage, 8 outside the stages. For tools/cover.py */
 static void list_end(void) {
     for (u32 p=0; p<list_size && list[p];) {
         int c = list[p];
         static const u8 size[32] = {[1]=12,[7]=10,[9]=10,[21]=4,[6]=6,[10]=4,[11]=4,[12]=14,[13]=8,[14]=8,[16]=24,[17]=10,[18]=16,[20]=10,[23]=12,[25]=2,[26]=4};
-        if (c == 1 || c == 23 || c == 13 || c == 14 || c == 16 || c == 18) groups[list[p+1]] |= phase == 4 ? 4 : game_ram[0xdff3] == 7 ? 2 : 1;
+        if (c == 1 || c == 23 || c == 13 || c == 14 || c == 16 || c == 18) groups[list[p+1]] |= phase == 16 ? 8 : phase == 4 ? 4 : game_ram[0xdff3] == 7 ? 2 : 1;
         if (!other[c]++ && getenv("LISTS")) { printf("list command %d:",c); for (int i=0; i<28; i++) printf(" %02x",list[p+i]); puts(""); }
         if (c == 25) groups[81] |= 3;                       /* the round opening, which goes on into the World Entrance */
-        if (c == 19) { for (p++; p<list_size && list[p]!=0xff; p+=2) groups[list[p]] |= game_ram[0xdff3] == 7 ? 2 : 1; p += 2-(p&1); continue; }
+        if (c == 19) { for (p++; p<list_size && list[p]!=0xff; p+=2) groups[list[p]] |= phase == 16 ? 8 : game_ram[0xdff3] == 7 ? 2 : 1; p += 2-(p&1); continue; }
         if (c != 15 && (c > 26 || !size[c])) break;
         if (c == 26) for (int i=1; i<4; i++) icons[i-1] |= list[p+i];
         p += c == 15 ? 2+4*list[p+1] : c == 10 ? 4+4*list[p+3] : c == 11 ? 4+6*list[p+3] : c == 17 && list[p+1] ? 8 : size[c];
@@ -100,6 +100,7 @@ static int run_free(const u8 *end, size_t n, size_t first) {
     return 0;
 }
 static void press(unsigned seed) {
+    if (getenv("IDLE")) return;
     static unsigned left[2];
     for (int p=0; p<2; p++) if (!left[p]--) {                   /* Start A C B Right Left Down Up: mostly to one side, often a button */
         static const u8 ways[] = {8,8,8,8,8,4,4,4,0,2,1,9,10,6}, buttons[] = {0,0,0,16,16,32,64,48};
@@ -160,7 +161,11 @@ void game_planes(void) {
     if (handler == 0x8836d2 && recorded && !roam_frames) compare(handler,was);
     was = handler;
 }
-void game_enter(void) { if (getenv("KEEP")) game_keep(atoi(getenv("KEEP"))); phase = 1; }
+void game_enter(void) {
+    if (getenv("KEEP")) game_keep(atoi(getenv("KEEP")));
+    unsigned mode = get16(ram+0xdfde) & 0x78;
+    phase = mode == 0x18 || mode == 0x20 || mode == 0x38 || mode == 0x50 || mode == 0x58 ? 1 : 16;      /* 16: what is not a stage */
+}
 /* BONUS=recording/ram.bin with ROAM and GOAL: the bonus stage against the original's, from its first pass (after 32 that fade the act) to its end.
    The record is made after the interrupt here. The first pass is copied, and so are the pads. */
 static void bonus(void) {
@@ -224,6 +229,7 @@ static int boot(const u8 *records, size_t n) {
     unsigned mode, zone, act;
     if (sscanf(getenv("BOOT"),"%x,%u,%u",&mode,&zone,&act) != 3) return 2;
     game_new(mode,zone,act); if (getenv("PAIR")) { unsigned a,b; sscanf(getenv("PAIR"),"%x,%x",&a,&b); put16(ram+0xe038,a); put16(ram+0xe03a,b); }
+    if (getenv("DEMO")) ram[0xffd0] = atoi(getenv("DEMO")) - 1;       /* which of the five comes next, 0 to 4 */
     recording = records; recorded = n;
     if (getenv("ROAM") && sscanf(getenv("ROAM"),"%u,%u",&roam_seed,&roam_frames) == 2) srandom(roam_seed);
     if (!setjmp(boot_end)) game_run();

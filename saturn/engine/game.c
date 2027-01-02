@@ -142,13 +142,15 @@ void game_new(unsigned mode, unsigned zone, unsigned act)
     memset(r+0xdffe,1,5);                               /* the next act of each zone, as in a new game */
 }
 
-/* shortcut: modes that are not a stage become the World Entrance until the menus are in (P4). */
+/* shortcut: modes other than the SEGA screen, title, demos and stages become the World Entrance until the menus are in (docs/front.md). */
 void game_keep(int only)
 {
     u8 *r = game_ram;
     unsigned zone = get16(r+0xdff2);
     if (again >= 0) return;
-    if ((get16(r+0xdfde) & 0x78) != 0x18) { put16(r+0xdfde,0x18); put16(r+0xdfe0,0); put16(r+0xdff2,7); put16(r+0xdff4,0); }
+    unsigned mode = get16(r+0xdfde) & 0x78;
+    if (!mode || mode == 8 || mode == 0x38) return;
+    if (mode != 0x18) { put16(r+0xdfde,0x18); put16(r+0xdfe0,0); put16(r+0xdff2,7); put16(r+0xdff4,0); }
     else if (only >= 0 && zone != only && zone != 7) {
         unsigned act = only < 5 ? r[0xdffe + only] : 1;
         put16(r+0xdff2,only); put16(r+0xdff4,act - 1u < 5 ? act : 1);

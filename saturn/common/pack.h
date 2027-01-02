@@ -5,7 +5,10 @@
 #include <stdint.h>
 
 #define PACK_SECTOR 2048u
-#define PACK_ENTRIES 126u
+#ifndef PACK_HEAD
+#define PACK_HEAD 1u             /* sectors of the index, `head` in tools/pack.py */
+#endif
+#define PACK_ENTRIES (128u*PACK_HEAD - 2)
 #define PACK_TRIES 3
 enum pack_status { PACK_OK, PACK_IO, PACK_FORMAT, PACK_MISSING, PACK_SPACE, PACK_ALIGN, PACK_DATA };
 
@@ -14,7 +17,7 @@ typedef int (*pack_read)(void *context, uint32_t sector, uint32_t count, void *d
 struct pack {
     pack_read read;
     void *context;
-    const uint8_t *index;       /* caller's PACK_SECTOR bytes, 16-byte aligned */
+    const uint8_t *index;       /* caller's PACK_HEAD*PACK_SECTOR bytes, 16-byte aligned */
     uint32_t count;
     unsigned retries;           /* reads repeated after a failure or a bad checksum */
 };

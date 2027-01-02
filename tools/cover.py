@@ -4,9 +4,9 @@
 Usage: python3 tools/cover.py OUT recording ... [--seeds N] [--passes N]    e.g. cover.py play act-01 act-02 act-03 act-04 act-05
 Runs each recording (made by tools/tours.py) and then made-up buttons from its start. Routines that are missing are added to build/m68c.seeds,
 everything is translated again, and it repeats. The result is build/hit/OUT.txt: F and a routine (M if it only runs while a stage loads), D and an address of data, L for data that is only read while a stage loads,
-G for a group of pictures that a stage draws, H for one of the World Entrance. B, C and J are F, D and G of the bonus stage, R is data that the way back from it reads.
+G for a group of pictures that a stage draws, H for one of the World Entrance. B, C and J are F, D and G of the bonus stage, U, V and W those of all modes that are not a stage, R is data that the way back from it reads.
 --add NAME ...: instead adds other results to OUT, with their routines as M, because an act's end runs rarely and may be slower.
-A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0, or mode-X: one of the game's modes (docs/contents.md)."""
+A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0, mode-X: one of the game's modes (docs/contents.md), or demo-N: a demo, 0 to 4."""
 import argparse
 import os
 import re
@@ -19,9 +19,9 @@ HIT, SEEDS, ROM = Path('build/hit'), Path('build/m68c.seeds'), 'local/ju.32x'
 PAIRS = '10,8 8,10 0,14 18,1c c,0 14,c 1c,18 8,18'.split()          # characters, FFE039 and FFE03B
 SAVE = '''static void save(void) {
     FILE *h = fopen(getenv("HITS"),"w");
-    for (u32 a=0; a<0x180000; a++) { if (hits[a] & 11) fprintf(h,"%c %x\\n",hits[a] & 2 ? 'F' : 'M',a+0x880000); if (hits[a] & 4) fprintf(h,"B %x\\n",a+0x880000); }
-    for (u32 a=0; a<0x18000; a++) { if (touched[a] & 11) fprintf(h,"%c %x\\n",touched[a] & 2 ? 'D' : 'L',(a<<4)+0x880000); if (touched[a] & 4) fprintf(h,"C %x\\n",(a<<4)+0x880000); if (touched[a] & 8) fprintf(h,"R %x\\n",(a<<4)+0x880000); }
-    for (int g=0; g<256; g++) for (int k=0; k<3; k++) if (groups[g] >> k & 1) fprintf(h,"%c %x\\n","GHJ"[k],g);
+    for (u32 a=0; a<0x180000; a++) { if (hits[a] & 11) fprintf(h,"%c %x\\n",hits[a] & 2 ? 'F' : 'M',a+0x880000); if (hits[a] & 4) fprintf(h,"B %x\\n",a+0x880000); if (hits[a] & 16) fprintf(h,"U %x\\n",a+0x880000); }
+    for (u32 a=0; a<0x18000; a++) { if (touched[a] & 11) fprintf(h,"%c %x\\n",touched[a] & 2 ? 'D' : 'L',(a<<4)+0x880000); if (touched[a] & 4) fprintf(h,"C %x\\n",(a<<4)+0x880000); if (touched[a] & 16) fprintf(h,"V %x\\n",(a<<4)+0x880000); if (touched[a] & 8) fprintf(h,"R %x\\n",(a<<4)+0x880000); }
+    for (int g=0; g<256; g++) for (int k=0; k<4; k++) if (groups[g] >> k & 1) fprintf(h,"%c %x\\n","GHJW"[k],g);
     fclose(h);
 }
 '''
@@ -55,7 +55,7 @@ def translate():
 def run(job):
     n, name, env = job
     out = HIT/f'{n}.tmp'
-    files = ['/dev/null'] * 2 if name[:5] in ('boot-', 'mode-') else [f'build/{name}/mid.bin', f'build/{name}/ram.bin']
+    files = ['/dev/null'] * 2 if name[:5] in ('boot-', 'mode-', 'demo-') else [f'build/{name}/mid.bin', f'build/{name}/ram.bin']
     r = subprocess.run([HIT/'check', ROM, *files], env=dict(os.environ, HITS=str(out), **env),
                        capture_output=True, text=True, errors='replace')
     hits = set(out.read_text().splitlines()) if out.exists() else set()      # none after an endless loop, which a missing mode makes
@@ -77,12 +77,12 @@ def main():
         have = set(lines(a.out))
         for l in set().union(*map(lines, a.recordings)):
             if l[0] == 'F' and l not in have: l = 'M' + l[1:]
-            if l[0] not in 'BCJ': have.add(l)
+            if l[0] not in 'BCJUVW': have.add(l)
         (HIT/f'{a.out}.txt').write_text('\n'.join(sorted(have)) + '\n')
         return
     jobs = [(name, env) for name in a.recordings for env in
-            ([] if name[:5] in ('boot-', 'mode-') else [{}, {'PLAYERS': '1'}]) +
-            [dict({'BOOT': f'{name[5:]},0,1', 'START': str((0, 60, 200, 450)[s % 4])} if name.startswith('mode-') else {'GOAL': name.partition('@')[2], 'BOOT': f'18,{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)]} if name.startswith('boot-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
+            ([] if name[:5] in ('boot-', 'mode-', 'demo-') else [{}, {'PLAYERS': '1'}]) +
+            [dict({'BOOT': '38,7,5', 'DEMO': name[5:]} if name.startswith('demo-') else {'BOOT': f'{name[5:]},0,1', 'START': str((0, 60, 200, 450)[s % 4])} if name.startswith('mode-') else {'GOAL': name.partition('@')[2], 'BOOT': f'18,{name[5]},{name[6]}', 'KEEP': name[5], 'PAIR': PAIRS[s % len(PAIRS)]} if name.startswith('boot-') else {'FREE': '0'}, ROAM=f'{s},{a.passes}') for s in range(a.seeds)]]
     while True:
         build()
         with ThreadPoolExecutor(6) as pool: found = list(pool.map(run, [(n, *j) for n, j in enumerate(jobs)]))

@@ -31,13 +31,15 @@ static int filling, length[2], building = 1;
 static volatile uint16_t *command, *limit;
 static u32 lists = 2;               /* counts lists. shortcut: the original counts fields of the 32X, so the blinking may start at another moment */
 
+static u32 map_bytes = 0x1000;      /* of a map: 64 by 32 cells, or 64 by 64 on the title */
 static u16 plane[2], line_mask;     /* where the two maps are, and the lines that have their own scroll value. The game changes both in play */
 
 static inline void pattern(int which, u32 cell, u32 n)
 {
     volatile uint16_t *p = (volatile uint16_t *)MAP(which) + 2 * cell;
-    p[0] = p[4096] = (n >> 12 & 1) << 15 | (n >> 11 & 1) << 14 | (n >> 15) << 13 | (n >> 13 & 3);       /* 64 by 32 cells, twice */
-    p[1] = p[4097] = n & 0x7FF;
+    p[0] = (n >> 12 & 1) << 15 | (n >> 11 & 1) << 14 | (n >> 15) << 13 | (n >> 13 & 3);
+    p[1] = n & 0x7FF;
+    if (map_bytes == 0x1000) { p[4096] = p[0]; p[4097] = p[1]; }            /* the page has 64 by 64 cells, so twice */
 }
 
 static void line(u32 word, u32 value)      /* a word of the game's scroll table: plane A and B in turn, the Saturn counts the other way */
@@ -60,16 +62,18 @@ void video_put(int kind, u32 at, u32 value)
     else if (kind == VIDEO_SCROLL) scroll[at >> 1] = value;
     else {
         CELLS[at >> 1] = value;
-        if (at - plane[1] < 0x1000) {
+        if (at - plane[1] < map_bytes) {
             pattern(1, (at - plane[1]) >> 1, value);
             if (plane[0] == plane[1]) pattern(0, (at - plane[0]) >> 1, value);
             return;
         }
-        if (at - plane[0] < 0x1000) { pattern(0, (at - plane[0]) >> 1, value); return; }
+        if (at - plane[0] < map_bytes) { pattern(0, (at - plane[0]) >> 1, value); return; }
         COMMANDS[(TILES + at) >> 1] = value;
         if (at - layout->lines < 896) line((at - layout->lines) >> 1, value);
     }
 }
+
+static void remap(int n) { for (u32 i = 0; i < map_bytes / 2; i++) pattern(n, i, CELLS[(plane[n] >> 1) + i]); }
 
 void video_mode(u32 reg, u32 v)
 {
@@ -79,7 +83,11 @@ void video_mode(u32 reg, u32 v)
         u32 to = n ? (v & 7) << 13 : (v & 0x38) << 10;
         if (to == plane[n]) return;
         plane[n] = to;
-        for (u32 i = 0; i < 2048; i++) pattern(n, i, CELLS[(to >> 1) + i]);
+        remap(n);
+    } else if (reg == 16 && map_bytes != (v & 0x10 ? 0x2000 : 0x1000)) {
+        map_bytes = v & 0x10 ? 0x2000 : 0x1000;
+        remap(0);
+        remap(1);
     } else if (reg == 11 && masks[v & 3] != line_mask) {
         line_mask = masks[v & 3];
         for (u32 i = 0; i < 448; i++) line(i, CELLS[(layout->lines >> 1) + i]);
@@ -91,7 +99,7 @@ void video_copy(u32 at, const u8 *from, u32 words)
     const uint16_t *p = (const uint16_t *)from, *end = p + words;
     if (plane[0] != plane[1]) for (int n = 0; n < 2; n++) {           /* a row of a map */
         u32 cell = at - plane[n];
-        if (cell + 2 * words > 0x1000 || cell >= 0x1000) continue;
+        if (cell + 2 * words > map_bytes || cell >= map_bytes) continue;
         volatile uint16_t *to = CELLS + (at >> 1);
         for (cell >>= 1; p < end; cell++) { u32 v = *p++; *to++ = v; pattern(n, cell, v); }
         return;
@@ -137,6 +145,8 @@ void picture_recast(void)
     kept.art = 0;
     for (int i = 0; i < SMALL + BIG; i++) slot[i].art = 0;
 }
+
+void picture_none(void) { COMMANDS[0x40 >> 1] = COMMANDS[(0x40 + HALF) >> 1] = 0x8000; }
 
 void picture_art(const struct layout *l, const struct art *a, const u8 *stay, u32 bytes)
 {
@@ -198,8 +208,8 @@ void picture_planes(void)
 {
     layer_show();
     VDP2REG(0x70) = VDP2REG(0x80) = 0;
-    VDP2REG(0x74) = scroll[0] & 255;
-    VDP2REG(0x84) = scroll[1] & 255;
+    VDP2REG(0x74) = scroll[0] & (map_bytes / 16 - 1);
+    VDP2REG(0x84) = scroll[1] & (map_bytes / 16 - 1);
     const uint16_t *mars = (const uint16_t *)game_colours;
     if (shown[0] != mars[0]) *(volatile uint16_t *)BACK = mars[0] & 0x7FFF;     /* an empty Genesis dot shows this, not the backdrop of the Genesis */
     back(mars);
@@ -313,6 +323,7 @@ static void sprite(int front, u32 group, u32 number, u32 flags, int left, int to
     x += left; y += top;
     if (x >= 320 || y >= 224 || x + dw <= 0 || y + dh <= 0) return;
     if (flags & 1) x -= full - dw;                      /* the padding is on the right */
+    if (x < -1024 || y < -1024 || x + full > 1024 || y + dh > 1024) return;        /* more than VDP1 can place. The title keeps pictures at 256 times their size until it needs them */
     u32 at = place(a);
     if (!at) return;
     put((dw != a->width || dh != high) | (flags & 3) << 4, half ? 0x98 : 0xA0, (front ? level : 0) << 14 | 0x100 | half << 7,     /* half: 7 bits of the dot and one of the command */

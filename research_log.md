@@ -623,3 +623,11 @@ Regression with the small pages: `--boss`, `--bonus` and `--ring` for zones 0 to
 Mode 40 needed the instruction `movep`, mode 30 a third way to wait for a frame. With both in tools/m68c.py and 8 more routines all ten modes run on the host.
 
 **All five demos exact, 2027-01-02 (G1):** there are five, not two. Recorded 23,000 frames from power on: 3-2, 0-3, 6-3, 2-1 and 4-1 and the SEGA screens before them, 12,869 of 12,869 passes equal, memory taken over 11 times at the first pass of a part. Zone 6, where a new game begins, had not been compared before.
+
+**SEGA screen and title on the Saturn, 2027-01-02 (G1):** host coverage first: zone 6 has 564 routines, 101 pages and 28 groups of pictures, and the five demos went into the lists of their zones. All screens outside the stages together add 115 routines to the shared program, 66 pages and 24 groups. Not looked into: an endless loop on the host when players are moved to (864,112) in zone 6 act 3.
+
+On the disc they are one more set, 0x10, with its pictures apart for each screen. Changed for it: a block of code may have 150 KB (zone 3 needs 150,460 bytes), the pack of this program has an index of two sectors (254 entries, 126 were not enough), a map may have 64 by 64 cells (register 16, the title). Free: 4,996 bytes of high and 3,168 of low work RAM, little.
+
+Found beside the original's pictures: Metal Sonic was green, because the title unpacks that picture a second time with other colours, so it now comes from a later recording. The title also keeps pictures at 256 times their size until they fly in. Their corners do not fit VDP1's coordinates, so `sprite()` leaves out what reaches beyond -1024 to 1024. That took the unfinished pictures from 89 to 0 in Chevoz and from 616 to 2 in Mednafen. Not a fault: the searchlights are drawn in every other pass, in the original too.
+
+`python3 tools/play.py --front 2200`: equal to the host in both emulators, crc 4e29bed7, no picture missing, longest pass 11 ms. Open: in one field a line one dot wide stood between the two halves of the sign while it flew in. Not tried on a console.

@@ -15,11 +15,11 @@ uint32_t pack_crc(uint32_t crc, const void *data, uint32_t size) {
     for (crc = ~crc; size--; ) crc = table[(crc ^ *p++) & 255] ^ crc>>8;
     return ~crc;
 }
-/* Index: "KCP1", entry count, sectors in the file, CRC of the other 2044 bytes, then 16-byte entries
+/* Index: "KCP1", entry count, sectors in the file, CRC of the other bytes of its sectors, then 16-byte entries
    {id, first sector, bytes, CRC}, in file order without gaps. */
 static enum pack_status check(const uint8_t *h, uint32_t file_bytes) {
-    uint32_t count = word(h+4), total = word(h+8), next = 1;
-    if (word(h) != 0x4b435031 || word(h+12) != pack_crc(pack_crc(0,h,12),h+16,PACK_SECTOR-16)) return PACK_FORMAT;
+    uint32_t count = word(h+4), total = word(h+8), next = PACK_HEAD;
+    if (word(h) != 0x4b435031 || word(h+12) != pack_crc(pack_crc(0,h,12),h+16,PACK_HEAD*PACK_SECTOR-16)) return PACK_FORMAT;
     if (!count || count > PACK_ENTRIES || total != file_bytes/PACK_SECTOR || file_bytes%PACK_SECTOR) return PACK_FORMAT;
     for (uint32_t i=0; i<count; i++) {
         const uint8_t *e = h+16+16*i;
@@ -34,10 +34,10 @@ enum pack_status pack_open(struct pack *p, pack_read read, void *context, uint32
     *p = (struct pack){.read = read, .context = context, .index = index};
     if ((uintptr_t)index & 15) return PACK_ALIGN;
     enum pack_status status = PACK_IO;
-    if (file_bytes < PACK_SECTOR) return PACK_FORMAT;
+    if (file_bytes < PACK_HEAD*PACK_SECTOR) return PACK_FORMAT;
     for (int i=0; i<PACK_TRIES; i++) {
         if (i) p->retries++;
-        status = read(context,0,1,index) ? PACK_IO : check(index,file_bytes);
+        status = read(context,0,PACK_HEAD,index) ? PACK_IO : check(index,file_bytes);
         if (status == PACK_OK) {
             p->count = word(p->index+4);
             break;

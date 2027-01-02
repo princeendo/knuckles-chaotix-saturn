@@ -127,7 +127,7 @@ class Genesis:
         self.r, self.vram = c[8][:24], swap(c[3])
         self.cram, self.vsram = words(swap(c[5])), words(swap(c[6]))
         # What the stages use. Anything else needs more work here.
-        assert self.r[16] == 1 and not self.r[17] and not self.r[18] and not self.r[11] & 4 and self.r[12] & 0x81 == 0x81
+        assert self.r[16] in (1, 0x11) and not self.r[17] and not self.r[18] and not self.r[11] & 4 and self.r[12] & 0x81 == 0x81
 
     def map(self, plane):
         """64x32 cells as two-word Saturn patterns, twice, to fill a 64x64 page."""

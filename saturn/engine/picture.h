@@ -9,6 +9,7 @@ struct art { u8 group, number, kind, unused; int16_t x, y; u16 width, size; uint
 enum { FRONT = 1, FRONT_HALF = 2, LOADED = 4, CUT = 8 };
 void picture_start(const struct layout *, const struct art *, const u8 *stay, u32 bytes, const u8 *loaded);
 void picture_art(const struct layout *, const struct art *, const u8 *stay, u32 bytes);     /* other pictures, at the same place in memory */
+void picture_none(void);                 /* takes the sprites and 32X pictures off the screen, before their memory is used for others */
 void picture_recast(void);                                /* the list of pictures and those not yet in VDP1 memory have changed */
 void picture_list(u32 a, u32 v);            /* a write of the game to the 32X display list port */
 void picture_planes(void);                  /* in vertical blank, after the game's transfers */
