@@ -599,3 +599,11 @@ Found on the way: (1) VDP1 draws in every field until the first change, and ran 
 Memory was full twice. What only runs while the disc is read (`RARE` in saturn/play/main.c) moved to low work RAM, the space for pictures went from 711 to 698 KB after the title cards had shrunk, and recorded buttons may now be 12,000 passes at most, not 16,000. Free at the end: 900 bytes of high and 5,488 of low work RAM.
 
 **Cleanup, 2027-01-02:** removed scratch of this day's runs from build/ (emulator folders, test pictures, memory dumps, saved older coverage lists). Kept: the discs, all recordings with the new bonus-01, and coverage lists. Three emulator processes left over from stopped special stage runs were ended. `make test` OK after it.
+
+**Shorter way back from the bonus stage, 2027-01-02:** the entry above estimated 280 to 330 fields, too much. Measured in zone 1 with a temporary build: 195 fields in Chevoz and 252 in Mednafen, 36 and 44 of them the loading pages, 60 and 84 the pictures that stay, 82 and 113 those that are loaded. Now it reads only the 10 to 16 pages it needs of 30 to 41, no title card, and a boss only in act 5. Starts of acts 1 to 4 leave the boss out too. Zone 1: 78 fields less in both emulators for one start and one way back together. The way back alone was not measured again.
+
+For this `tools/cover.py` went through the first big ring of all 25 acts of zones 0 to 4, 8 seeds of 6,000 passes each. Nothing was missing, and 80 more routines of the zones were reached. Boss picture groups were not drawn in 120 runs of acts 0 to 4 in the zones that have them. Techno Tower's block grew to 131 KB. Room came from buffers that were larger than what they hold (song, effects, picture lists), and the lists before data pages take 2 KB, not 4. Free: 2,948 bytes high, 8,528 low.
+
+`tools/play.py --boss` is new: bosses of zones 0 to 4, 1,700 passes, equal in Chevoz and Mednafen NTSC (7db5ee24, 5c812a6c, 9122a55d, b6f448c5, 17193b01), no picture missing.
+
+Regression on this version: `--bonus` and `--ring` for zones 0 to 4 and the normal 3,000 passes, all equal in Chevoz and Mednafen NTSC with the CRCs of before; live pads pass.

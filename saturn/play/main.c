@@ -13,22 +13,22 @@
 #define SECTORS(n) (((n) + PACK_SECTOR - 1) / PACK_SECTOR * PACK_SECTOR)
 #define ALIGNED __attribute__((aligned(16)))
 enum { SPARE = 3360 * 12 };                /* 12 ms of the timer at clock/8 */
-enum { PICTURES = 698 * 1024, PAGE = 4096, PAGES = 73, MORE = 12, BLOCK = 122 * 1024,
+enum { PICTURES = 698 * 1024, PAGE = 4096, LIST = 2048, PAGES = 68, MORE = 15, BLOCK = 136 * 1024,
        BONUS_PAGES = 104 * 1024, BONUS_CODE = BONUS_PAGES + 68 * 1024 };
 struct test { uint32_t passes, crc; uint8_t zone, act, who[2]; uint16_t goal[2]; uint8_t pad[][2]; };
 struct result { uint32_t magic, pal, done, status, passes, crc, worst_us, worst_at, fields, unfinished, outside, lost, lost_count, unknown, no_art, loads,
                 starts, sounds, songs, pads, late, wanted, streamed, song_wait, song_dropped; } volatile result ALIGNED;
 
 static uint8_t pictures[PICTURES] __attribute__((aligned(16), section(".lwram.bss.pictures")));     /* also the buffer while loading */
-static uint8_t song[96 * 1024] __attribute__((aligned(16), section(".lwram.bss.song")));
+static uint8_t song[90 * 1024] __attribute__((aligned(16), section(".lwram.bss.song")));
 #define LOW __attribute__((aligned(16), section(".lwram.bss.small")))
 static uint8_t zone_code[BLOCK] __attribute__((aligned(2048), used));                /* what only this zone runs, at the address it is linked for */
-static uint8_t zone_pages[PAGES * PAGE] ALIGNED, more_pages[MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
-static uint8_t rows[3][SECTORS(8192)] LOW;                                          /* pictures of the zone and the two characters */
+static uint8_t zone_pages[LIST + PAGES * PAGE] ALIGNED, more_pages[LIST + MORE * PAGE] LOW;    /* what does not fit goes to the slower memory */
+static uint8_t rows[8192] LOW, cast_rows[2][4096] LOW;                               /* pictures of the zone and the two characters */
 static struct art arts[1024] LOW;
-static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(24576)] LOW, effect[SECTORS(32768)] LOW;
+static uint8_t directory[PACK_SECTOR] LOW, layout[PACK_SECTOR] LOW, test[SECTORS(24576)] LOW, effect[SECTORS(28672)] LOW;
 static struct layout hidden;                /* no 32X pictures, while they are not loaded */
-static int loading, wanted, playing = -1;   /* songs */
+static int loading, wanted, playing = -1;   /* loading: 1 before a title card, 2 after the bonus stage. Songs */
 static cpu_perf_t perf;
 static uint32_t frame, crc;                 /* passes, and a CRC over every 64th memory */
 static uint32_t last;                       /* field and time a pass began at */
@@ -163,11 +163,11 @@ static void song_part(void)
 
 static void need(int status) { if (status) { result.status = status; report(); } }
 
-/* A list of pages: how many, their numbers, then from 4 KB on the pages. */
+/* A list of pages: how many, their numbers, then from LIST on the pages. */
 static void map(const uint8_t *from, int on)
 {
     const uint32_t *page = (const uint32_t *)from;
-    for (uint32_t i = 0; i < page[0]; i++) game_page[page[1 + i]] = on ? from + PAGE * (i + 1) : NULL;
+    for (uint32_t i = 0; i < page[0]; i++) game_page[page[1 + i]] = on ? from + LIST + PAGE * i : NULL;
 }
 
 /* Before a mode starts: the game's data that only its loading reads goes where the pictures were. */
@@ -214,12 +214,12 @@ RARE void game_bonus(int on)
     if (!on) {
         for (int i = 0; i < 0x180; i++) if (game_page[i] - pictures < PICTURES && game_page[i] >= pictures) game_page[i] = NULL;
         game_block = (const struct block *)zone_code;
-        need(get("O_00", here, pictures, place[1], &size));
+        need(get("R_00", here, pictures, place[1], &size));
         map(pictures, 1);
-        loading = 1;
+        loading = 2;
         return;
     }
-    need(get("A_0B", -1, rows[0], sizeof *rows, &size));
+    need(get("A_0B", -1, rows, sizeof rows, &size));
     count[0] = size / sizeof(struct art);
     need(get("L_0B", -1, layout, sizeof layout, NULL));
     need(get("S_0B", -1, pictures, place[1], &size));
@@ -228,7 +228,7 @@ RARE void game_bonus(int on)
     need(get("P_0B", -1, pictures, BONUS_PAGES, NULL));
     need(get("G_0B", -1, pictures + BONUS_PAGES, BONUS_CODE - BONUS_PAGES, NULL));
     const uint32_t *page = (const uint32_t *)(pictures + BONUS_PAGES);
-    for (uint32_t i = 0; i < page[0]; i++) if (!game_page[page[1 + i]]) game_page[page[1 + i]] = pictures + BONUS_PAGES + PAGE * (i + 1);
+    for (uint32_t i = 0; i < page[0]; i++) if (!game_page[page[1 + i]]) game_page[page[1 + i]] = pictures + BONUS_PAGES + LIST + PAGE * i;
     need(get("B_0B", -1, pictures + BONUS_CODE, place[1] - BONUS_CODE, NULL));
     game_block = (const struct block *)(pictures + BONUS_CODE);
     music_mute(0);
@@ -287,7 +287,7 @@ RARE static void gather(void)
 {
     int n = 0;
     for (int k = 0; k < 3; k++) for (int i = 0; i < count[k]; i++) {
-        struct art a = ((const struct art *)rows[k])[i];
+        struct art a = ((const struct art *)(k ? cast_rows[k - 1] : rows))[i];
         if (!k && a.group < 16 && ((a.group & 7) == cast[0] || (a.group & 7) == cast[1])) continue;
         if (k && a.kind & LOADED) a.texture += place[k - 1];
         int at = n++;
@@ -308,7 +308,7 @@ static int characters(void)
         cast[k] = who;
         if (!k) cast[1] = -1;                               /* it lies below the first */
         if (stream.part) stream.part = 1, stream.tries = 0;    /* the disc is needed: the song begins again after it */
-        need(get("K_00", who, rows[k + 1], sizeof *rows, &size));
+        need(get("K_00", who, cast_rows[k], sizeof *cast_rows, &size));
         count[k + 1] = size / sizeof(struct art);
         char name[5] = {'T', '_', '0', "01234567"[who], 0};
         uint32_t at, crc, end = k ? place[0] : PICTURES, room = pack_find(&pack, name, &at, &size, &crc) ? SECTORS(size) : 0;
@@ -327,14 +327,20 @@ RARE static void loaded(void)
     uint32_t size;
     int zone = game_ram[0xdff3];
     map(pictures, 0);
-    need(get("A_00", zone, rows[0], sizeof *rows, &size));
+    need(get("A_00", zone, rows, sizeof rows, &size));
     count[0] = size / sizeof(struct art);
     need(get("L_00", zone, layout, sizeof layout, NULL));
     need(get("S_00", zone, pictures, sizeof pictures, &size));      /* passes through to VDP1 memory */
     picture_art((const struct layout *)layout, arts, pictures, size);
     characters();
     gather();
-    need(get("P_00", zone, pictures, place[1], NULL));
+    uint32_t at = 0, crc;
+    for (const char *name = "P_00\0C_00\0X_00"; *name; name += 5) {   /* one after the other: pictures of all acts, title card, boss */
+        char id[5] = {name[0], '_', '0', "01234567"[zone], 0};
+        if (!pack_find(&pack, id, &(uint32_t){0}, &size, &crc)) continue;
+        if (*name == 'P' || *name == 'C' && loading == 1 || *name == 'X' && game_ram[0xdff5] == 5) need(get(id, -1, pictures + at, place[1] - at, NULL));
+        at += size;
+    }
     music_mute(0);
     if (stream.part || wanted != playing) ask_song();       /* the picture need not wait for it. The same song starts anew if the game asks */
     asked_out = asked_in;

@@ -4,7 +4,7 @@
 Usage: python3 tools/cover.py OUT recording ... [--seeds N] [--passes N]    e.g. cover.py play act-01 act-02 act-03 act-04 act-05
 Runs each recording (made by tools/tours.py) and then made-up buttons from its start. Routines that are missing are added to build/m68c.seeds,
 everything is translated again, and it repeats. The result is build/hit/OUT.txt: F and a routine (M if it only runs while a stage loads), D and an address of data, L for data that is only read while a stage loads,
-G for a group of pictures that a stage draws, H for one of the World Entrance. B, C and J are F, D and G of the bonus stage.
+G for a group of pictures that a stage draws, H for one of the World Entrance. B, C and J are F, D and G of the bonus stage, R is data that the way back from it reads.
 --add NAME ...: instead adds other results to OUT, with their routines as M, because an act's end runs rarely and may be slower.
 A recording can be boot-ZA: zone Z act A from its start, on through the World Entrance and back to zone 0."""
 import argparse
@@ -19,8 +19,8 @@ HIT, SEEDS, ROM = Path('build/hit'), Path('build/m68c.seeds'), 'local/ju.32x'
 PAIRS = '10,8 8,10 0,14 18,1c c,0 14,c 1c,18 8,18'.split()          # characters, FFE039 and FFE03B
 SAVE = '''static void save(void) {
     FILE *h = fopen(getenv("HITS"),"w");
-    for (u32 a=0; a<0x180000; a++) { if (hits[a] & 3) fprintf(h,"%c %x\\n",hits[a] & 2 ? 'F' : 'M',a+0x880000); if (hits[a] & 4) fprintf(h,"B %x\\n",a+0x880000); }
-    for (u32 a=0; a<0x18000; a++) { if (touched[a] & 3) fprintf(h,"%c %x\\n",touched[a] & 2 ? 'D' : 'L',(a<<4)+0x880000); if (touched[a] & 4) fprintf(h,"C %x\\n",(a<<4)+0x880000); }
+    for (u32 a=0; a<0x180000; a++) { if (hits[a] & 11) fprintf(h,"%c %x\\n",hits[a] & 2 ? 'F' : 'M',a+0x880000); if (hits[a] & 4) fprintf(h,"B %x\\n",a+0x880000); }
+    for (u32 a=0; a<0x18000; a++) { if (touched[a] & 11) fprintf(h,"%c %x\\n",touched[a] & 2 ? 'D' : 'L',(a<<4)+0x880000); if (touched[a] & 4) fprintf(h,"C %x\\n",(a<<4)+0x880000); if (touched[a] & 8) fprintf(h,"R %x\\n",(a<<4)+0x880000); }
     for (int g=0; g<256; g++) for (int k=0; k<3; k++) if (groups[g] >> k & 1) fprintf(h,"%c %x\\n","GHJ"[k],g);
     fclose(h);
 }

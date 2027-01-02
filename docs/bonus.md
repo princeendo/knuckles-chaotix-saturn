@@ -21,5 +21,5 @@ A fall through a round shaft past scaled blocks. It ends when the rings run out.
 
 - `python3 tools/play.py --bonus [ZONE ...]`: an act, its ring, the bonus stage until it is over, and on in the act. Recorded buttons, 3,000 passes, memory compared with the host's.
 - **Memory:** `game_bonus` in saturn/play/main.c, called from two places that tools/m68c.py marks in the translated code. Pictures (100 KB), pages (64 KB) and code (30 KB) go to low work RAM below the characters. The act's own code, pages and characters stay, so they are not read again.
-- **Making its data:** run tools/cover.py for the rings of zones 0 to 4 as bonus0 to bonus4, add each to its zone with `--add`, and turn their lines B, C and J into F, D and G of build/hit/bonus.txt. The pictures come from `SCENE=1500 python3 tools/tours.py bonus-01`.
-- **Open:** a console. The way back takes about five seconds, the original needs less than one. A block that is very near may have a bent side.
+- **Making its data:** run tools/cover.py for the rings of zones 0 to 4 as bonus0 to bonus4, add each to its zone with `--add`, and turn their lines B, C and J into F, D and G of build/hit/bonus.txt. Lines R are the data that the way back reads, which needs a ring of every act. The pictures come from `SCENE=1500 python3 tools/tours.py bonus-01`.
+- **Open:** a console. The way back takes two to three seconds (it was 3.3 in Chevoz and 4.2 in Mednafen before parts of the reading went), the original needs less than one. A block that is very near may have a bent side.

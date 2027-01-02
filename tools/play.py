@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 from audio import RATE, load
 from bank import compare as match, effects, song
+from contents import objects, stages
 from disc import build, chevoz, image, mednafen, symbol, tools
 from engine import DISPLAY, art, placed, sizes, layout, page, pages, translate
 from pack import pack
@@ -61,28 +62,33 @@ def pictures(rom, hits):
             boss = Mars(chunks(path.read_bytes()), rom)
             own.append((boss, {g for g in groups if g > 15 and place(g) == 2 and boss.long(0x6003614 + 4 * g) >> 24 == 6}))
             groups -= own[-1][1]
-        rows, (stay, pics) = art(m, DISPLAY | names | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
-        for boss, its in own:
-            extra = {p for g in its for p in numbers(boss, g)}
+        rows, (stay, pics) = art(m, DISPLAY | {p for g in groups if g > 15 and place(g) in (2, 6) for p in numbers(m, g)} | (set(POSES.items()) if z == 7 else set()), 233 * 1024)      # what saturn/engine/picture.c has from ART on
+        parts = [pics]                          # then the title card, and the boss, which only act 5 loads
+        for boss, its in [(m, names)] + own:
+            extra = its if its is names else {p for g in its for p in numbers(boss, g)}
             late, (_, more) = placed(boss, extra, extra)
             rows += b''.join(late[i:i + 12] + struct.pack('>I', struct.unpack_from('>I', late, i + 12)[0] + len(pics)) for i in range(0, len(late), 16))
             pics += more
+            parts.append(more)
+            if its is names: continue
             big = [(f'{g:x}', n, size) for (g, n), size in sizes(late) if size > 23808]
             print(f'zone {z}: {len(late) // 16} of a boss, groups {[f"{g:x}" for g in sorted(its)]}, {len(more):,} bytes', f', TOO LARGE {big}' if big else '')
         print(f'zone {z}: {len(rows) // 16} pictures, {len(stay):,} and {len(pics):,} bytes')
-        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': pics}
+        items |= {f'A_{z:02X}': rows, f'L_{z:02X}': layout(m, Genesis(state), rows), f'S_{z:02X}': stay or bytes(16), f'P_{z:02X}': parts[0]}
+        if names: items[f'C_{z:02X}'] = parts[1]
+        if any(parts[2:]): items[f'X_{z:02X}'] = b''.join(parts[2:])
     m.sdram = m.sdram[:0x4B00] + bytes([18] * 16) + m.sdram[0x4B10:]           # as if each were the first of the two, then without that place
     for n in range(8):
         items[f'K_{n:02X}'], (_, pics) = art(m, {p for g in (n, n + 8) for p in numbers(m, g)})
         items[f'T_{n:02X}'] = bytes(c and (c - 18) & 255 for c in pics)
     cast = sorted((-(-len(items[f'T_{n:02X}']) // 2048) * 2048 for n in range(8)), reverse=True)
     for z in STATES:
-        if len(items[f'A_{z:02X}']) > 8192 or len(items[f'P_{z:02X}']) + 2047 + cast[0] + cast[1] > 698 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c')
+        if len(items[f'A_{z:02X}']) > 8192 or sum(len(items.get(f'{k}_{z:02X}', b'')) for k in 'PCX') + 2047 + cast[0] + cast[1] > 698 * 1024: raise SystemExit(f'zone {z}: too much for rows or PICTURES in saturn/play/main.c')
     print('characters', *(f'{len(items[f"T_{n:02X}"]):,}' for n in range(8)), 'bytes')
     return items
 
 
-def paged(rom, used): return struct.pack(f'>{len(used) + 1}I', len(used), *used).ljust(4096, b'\0') + b''.join(page(rom, p) for p in used)
+def paged(rom, used): return struct.pack(f'>{len(used) + 1}I', len(used), *used).ljust(2048, b'\0') + b''.join(page(rom, p) for p in used)
 
 
 def sound(what, make):
@@ -95,6 +101,7 @@ def make():
     OUT.mkdir(parents=True, exist_ok=True)
     rom, items = Path('local/ju.32x').read_bytes(), {}
     hits = [set(Path(f'build/hit/zone{z}.txt').read_text().splitlines()) for z in (0, 1, 2, 3, 4, 5)] + [set(Path('build/hit/bonus.txt').read_text().splitlines())]
+    for z, h in enumerate(hits[:5]): items[f'R_{z:02X}'] = paged(rom, sorted(set(pages(Path(f'build/hit/bonus{z}.txt').read_text().splitlines(), 'R')) - set(pages(h, 'D'))))      # what the way back from the bonus stage reads
     items |= pictures(rom, hits)
     with open('build/music/songs.csv') as f: rows = {r[0]: r for r in csv.reader(f)}
     for n in SONGS: items[f'W_{n.upper()}'], items[f'N_{n.upper()}'] = sound(f'song-{n}', lambda: song(n, *map(int, rows[n][1:])))[:2]
@@ -104,8 +111,8 @@ def make():
     items['G_0B'] = paged(rom, pages(hits.pop(), 'D'))
     if len(items['P_0B']) > 102 * 1024 or len(items['G_0B']) > 68 * 1024: raise SystemExit('the bonus stage is too large for its places in saturn/play/main.c')
     for z, h in enumerate(hits):
-        items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, pages(h, 'D')[:72]), paged(rom, pages(h, 'D')[72:])      # PAGES in saturn/play/main.c
-        if len(pages(h, 'D')) > 72 + 11: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
+        items[f'G_{z:02X}'], items[f'E_{z:02X}'] = paged(rom, pages(h, 'D')[:68]), paged(rom, pages(h, 'D')[68:])      # PAGES in saturn/play/main.c
+        if len(pages(h, 'D')) > 68 + 15: raise SystemExit(f'zone {z}: more pages than MORE in saturn/play/main.c')
         items[f'O_{z:02X}'] = paged(rom, sorted(set(pages(h, 'L')) - set(pages(h, 'D'))))
     print(', '.join(f'{k} {len(v):,}' for k, v in items.items()), 'bytes')
     return items
@@ -123,7 +130,7 @@ def blocks(d):
         return (OUT/f'block-{z}.bin').read_bytes()
     with ThreadPoolExecutor(6) as pool: made = {f'B_{z if z < 6 else 11:02X}': b for z, b in enumerate(pool.map(one, range(7)))}      # the last is the bonus stage's, at BONUS_CODE in saturn/play/main.c
     print('blocks', *(f'{len(b):,}' for b in made.values()), 'bytes')
-    if max(map(len, made.values())) > 122 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
+    if max(map(len, made.values())) > 136 * 1024 - 2047: raise SystemExit('a block is larger than BLOCK in saturn/play/main.c')
     return made
 
 
@@ -212,7 +219,20 @@ def bonus(items, zone, passes=3000):
     return report(f'zone {zone}, bonus stage, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 30), passes, crc)[0] and good
 
 
+def boss(items, zone, passes=1700):
+    """The boss of act 5: both players are held at its object."""
+    lists = next(t for z, a, t in stages(Path('local/ju.32x').read_bytes()) if (z, a) == (zone, 5))
+    x, y = next((x, y) for x, y, kind, *_ in objects(Path('local/ju.32x').read_bytes(), lists[0]) if kind == 0x274)
+    log, crc = host(passes, 3, zone, 5, goal=(x, y - 8))
+    d = disc(items, 'ntsc', log)
+    good = report(f'zone {zone}, boss, Chevoz', chevoz(d, 'play', passes + 2400, '--png', OUT/f'boss-{zone}.png'), passes, crc)[0]
+    return report(f'zone {zone}, boss, Mednafen', mednafen(d, 'play', 'ntsc', FORMAT, 60 + passes // 15), passes, crc)[0] and good
+
+
 def main():
+    if '--boss' in sys.argv:
+        items = make()
+        return not all([boss(items, z) for z in map(int, sys.argv[sys.argv.index('--boss') + 1:] or '01234')])
     if '--bonus' in sys.argv:
         items = make()
         return not all([bonus(items, z) for z in map(int, sys.argv[sys.argv.index('--bonus') + 1:] or '01234')])

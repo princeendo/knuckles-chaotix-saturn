@@ -14,7 +14,7 @@ enum { RECORD = 65540 };
 #define ram game_ram
 static u8 want[65536], start[65536], *image;
 const u8 *game_rom;
-static int phase = 2;                                       /* 4: the bonus stage's own part. 1: a stage is loading, before its title card's second part. For tools/cover.py */
+static int phase = 2;                                       /* 4: the bonus stage's own part. 8: the way back from it. 1: a stage is loading, before its title card's second part. For tools/cover.py */
 static u32 tell[64]; static int told, busy_passes;
 /* The SH-2 was late (game_late) where the recording shows that the interrupt at 8831AE skipped its work: no count at FFE006. */
 /* Cells and maps, colours, scroll values, as in capture-trace's video.bin */
@@ -145,7 +145,7 @@ void game_special(const struct special *s) {
     game_back(getenv("WON") ? atoi(getenv("WON")) : roam_seed & 1);
     F_883262();
 }
-void game_bonus(int on) { phase = on ? 4 : 1; }
+void game_bonus(int on) { phase = on ? 4 : 8; }
 static void bonus(void);
 void game_planes(void) { bonus(); }
 void game_enter(void) { if (getenv("KEEP")) game_keep(atoi(getenv("KEEP"))); phase = 1; }
