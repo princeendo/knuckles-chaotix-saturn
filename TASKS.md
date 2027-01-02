@@ -73,8 +73,8 @@ How to read this list:
 ## G. Around the stages
 
 - [ ] G1. Boot, SEGA screen, title and attract demos. Steps in docs/front.md. All run on the host, and the SEGA screen and all five demos are exact there. SEGA screen and title run on the Saturn in both emulators, equal to the host and looked at beside the original. The discs start there now, and the menus lead into a new game (docs/front.md). The demos are also a free test: they must play out the same.
-- [ ] G2. Menus: title menu, options, save slots, training stage choice, sound test.
-- [ ] G3. Player select, mode 0x48. How a partner is picked **?**
+- [ ] G2. Menus: title menu, options, save slots, training stage choice, sound test. All on the disc and looked at beside the original. Open: colour test, deleting a slot, two pads, and the sound test's keys and effects while a song plays.
+- [ ] G3. Player select, mode 0x48. On the disc with Play Style and Combi Select, one path checked. How a partner is picked **?**
 - [ ] G4. World Entrance, zone 7, with 2 object kinds. How it picks the next stage and time of day **?**
 - [ ] G5. Title cards, results, pause menu, continue and game over. Title cards, results and pause work in acts.
 - [ ] G6. Two endings, chosen by FFE27A, and the credits.
