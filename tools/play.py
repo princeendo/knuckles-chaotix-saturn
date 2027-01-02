@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds saturn/play, all stages and the World Entrance through the game's own main loop, with live pads and sound, and checks it with made-up buttons.
 
-Usage: JANUS_ROOT=... uv run --no-project --with numpy python tools/play.py [frames [seed]]
+Usage: JANUS_ROOT=... uv run --no-project --with numpy python tools/play.py [frames [seed]] [--pal]
 Needs build/m68c_check, build/hit/zone0.txt to zone5.txt (tools/cover.py zoneN boot-N1 ... boot-N5), build/music, and for STATES recordings made with
 SCENE=1700 python3 tools/tours.py act-01 act-11 ... and SCENE=2600 python3 tools/starts.py end (docs/engine.md). The playable disc is build/play-any,
 or -ntsc and -pal."""
@@ -162,17 +162,19 @@ def live(d):
 
 
 def main():
-    passes, seed = (int(a) for a in (sys.argv[1:] + ['3000', '1'][len(sys.argv) - 1:])[:2])
+    numbers = [int(a) for a in sys.argv[1:] if a != '--pal']
+    passes, seed = numbers + [3000, 1][len(numbers):]
     items, good = make(), True
     log, crc = host(passes, seed)
-    for region in ('ntsc', 'pal'):
+    regions = ['ntsc'] + ['pal'] * ('--pal' in sys.argv)
+    for region in regions:
         d = disc(items, region, log)
         if region == 'ntsc':
             equal, number = report('Chevoz ntsc', chevoz(d, 'play', 2400 + passes * 5 // 4, '--png', OUT/'end.png', '--audio', OUT/'play.wav'), passes, crc)
             good &= equal and heard(number)
         good &= report(f'Mednafen {region}', mednafen(d, 'play', region, FORMAT, 60 + passes // 15), passes, crc)[0]
     good &= live(disc(items, 'ntsc'))
-    for region in ('pal', 'any'): disc(items, region)
+    for region in regions[1:] + ['any']: disc(items, region)
     return not good
 
 

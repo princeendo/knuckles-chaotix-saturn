@@ -9,7 +9,7 @@ Goal: the whole game, native on a stock 2 MiB Saturn, for one or two players.
 How to read this list:
 
 - Work goes from top to bottom unless a row names something it needs. Each task ends with a check against the original, a frame time, a line in research_log.md and a commit.
-- "Exact" means equal to the original in recorded play, with pads as the only input, in Chevoz and Mednafen, NTSC and PAL.
+- "Exact" means equal to the original in recorded play, with pads as the only input, in Chevoz and Mednafen, NTSC. PAL is in the backlog.
 - Rows marked **?** rest on general knowledge of the game and not on evidence here yet. They are settled when the row is started.
 - Rows marked **Owner** need a decision or a console first.
 
@@ -91,8 +91,6 @@ How to read this list:
 
 ## V. Versions
 
-- [ ] V1. Japan/USA and Europe: list all differences and decide which to ship. **Owner**
-- [ ] V2. PAL speed: keep the original's slower speed, or correct it. **Owner**
 - [ ] V3. Saturn extras such as button layout or widescreen are out unless the **Owner** asks.
 
 ## D. Disc and shipping
@@ -108,17 +106,26 @@ How to read this list:
 
 - [ ] H1. Numbers from the report screen of KC1-STAGE (L, R and Start): LATE, WORST and disc faults. Also console model and region, drive emulator, and whether a cartridge was in. Any next kit will do. **Owner**
 - [ ] H2. A kit after each of T8, O8, each stage, X1 and G7. Later kits should keep both pads' buttons on screen, so that one photo shows them.
-- [ ] H3. A PAL console or a console set to 50 Hz. **Owner**
 - [ ] H4. A pressed or burned disc in a real drive. A drive emulator hides seek times. **Owner**
 - [ ] H5. The whole game played through by one player and by two. **Owner**
 
 ## Q. Testing and upkeep
 
+- [ ] Q6. Sessions of several hours without a stop, in an emulator and on a console, to find slow failures.
+- [ ] Q7. Delay from button to picture on a console, next to the original's.
 - [ ] Q1. One command that runs every check without a window and prints one summary. It takes several commands today.
 - [ ] Q2. Run `make test` on every push.
 - [ ] Q3. Random pads over each new stage, as was done for the first one.
 - [ ] Q4. MAME check for the special stage, the European edition and pictures, see docs/state.md.
 - [ ] Q5. Compare emulator timing with a console where the two emulators disagree, see docs/composition.md.
+
+## Backlog: PAL
+
+Set aside by the owner on 2027-01-01: the release is for NTSC consoles, and there is no PAL console to test on. Programs still detect PAL, and the checks that ran there before stay available with `--pal`. New work is checked on NTSC only.
+
+- [ ] V1. Japan/USA and Europe: list all differences and decide which to ship.
+- [ ] V2. PAL speed: keep the original's slower speed, or correct it.
+- [ ] H3. A PAL console or a console set to 50 Hz.
 
 ## Done: feasibility, first playable stage and console test
 
