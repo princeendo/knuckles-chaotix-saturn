@@ -5,7 +5,7 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 ## Facts
 
 - Program: cartridge 0x77800, 0x9000 bytes, to 0x6000000. Mode 8 starts at 0x6001110 and calls 0x6004B10 once for each picture. That call changes only memory up to 0x603FFFF.
-- Once the first picture begins it reads 0x80000 to 0x800FF of the cartridge and nothing else there, courses 0, 2, 5 and 7 alike. What the start has loaded and unpacked can therefore be made on the host for each course and kept on the disc, with those 256 bytes at 0x6002600.
+- Once the first picture begins it reads 0x80000 to 0x800FF of the cartridge and nothing else there, courses 0, 2, 5 and 7 alike, and every course runs with the cartridge out of bounds. What the start has loaded and unpacked can therefore be made on the host for each course and kept on the disc, with those 256 bytes at 0x6002600.
 - Memory: addresses can stay as they are if the Saturn's own program lies above 0x6040000. Below 0x6001000, which belongs to the Saturn's system, a picture uses only a routine for numbers at 0x60004E8 to 0x60006FF. 0x6002300 to 0x60035FF belongs to other modes and is free for it.
 - Hardware, by constants from 0x6001000 on: 0x4005 (waits for 0), 0x410A and 0x410B (waits), 0x4020 (sounds to the 68000), 0x4022 (buttons), the picture at 0x24000000 and the colours at 0x4200. The divider is the Saturn's own.
 - The program waits for two vertical blanks at 0x6001230. Their handler is 0x6001280.
@@ -19,6 +19,6 @@ The special stage is one SH-2 program of the cartridge, see X2 in research_log.m
 3. [x] Saturn test program `saturn/special`: runs it with recorded buttons, compares memory and polygons with the host, and times it: `tools/tunnel.py --saturn`. 
 4. [x] Polygons and sprites with VDP1, and the planes behind with line and column scroll, `saturn/special/planes.c`.
 5. [ ] Live pads, and the sounds that the program asks for in 0x4020.
-6. [ ] All courses. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are probably the line walls.
+6. [ ] All courses. The 68000 counts 0 to 11 and then goes on with 6 (0x927A16). 6 to 11 are the same courses with line walls, closed outlines at 0x6004ABC, which are VDP1 lines here (done).
 7. [ ] Two players.
 8. [ ] The way in and out. The game program fills the memory that the special stage needs, so this stays a program of its own that is swapped in from the disc, with the game's 64 KB of work memory kept in low memory. The 68000 program of the mode is at 0x885850 and is small: it is written by hand here.

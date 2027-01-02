@@ -5,6 +5,7 @@
    START=file: SDRAM and the 256 colours before the first picture, then stop. LOAD=file: begin there instead, with SDRAM below 1000 and the cartridge out of bounds.
    The vertical blank's interrupt (6001280) runs when the program waits for it at 6001234.
    ALL=1: also the polygons that never use the fill register, which the recordings leave out because they are too narrow for it,
+   the closed outlines in courses 6 to 11,
    and the sprites: address, x, y, flags, width and height divisors (256 is full size).
    shortcut: instructions are counted, not clocks, so a picture always takes two fields */
 #include <stdint.h>
@@ -283,6 +284,11 @@ int main(int argc, char **argv)
     }
     while ((pc != pr || pr != 0xdead0000) && !(guard && pc == 0x6001164)) {       /* 6001164: the course is over */
         if (all && pc == 0x600467a) polygon(r[13]);
+        if (all && pc == 0x6004abc) {
+            printf("%u,lines,%u",picture,r[13] & 255);
+            for (int i=0; i<rd(r[1],1); i++) printf(",%d,%d",(int16_t)rd(r[1]+1+4*i,2),(int16_t)rd(r[1]+3+4*i,2));
+            puts("");
+        }
         if (all && (pc == 0x6001380 || pc == 0x6001f18)) printf("%u,sprite,%x,%d,%d,%u,%u,%u\n",picture,r[4],(int16_t)r[1],(int16_t)r[2],r[3],pc == 0x6001380 ? 256 : r[5],pc == 0x6001380 ? 256 : r[6]);
         if (pc == 0x6004b10) {
             if (getenv("START")) { f = fopen(getenv("START"),"wb"); fwrite(sdram,sizeof sdram,1,f); fwrite(io+0x200,0x200,1,f); return fclose(f); }

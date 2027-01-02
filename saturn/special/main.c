@@ -11,7 +11,7 @@
 #define COMMAND(n) ((volatile uint16_t *)(0x25C00000 + 32 * (n)))
 enum { LIST = 1024, FIELDS = 2 };                       /* commands of one picture, and the fields that it stays at least */
 struct result {
-    uint32_t magic, pal, done, status, pictures, memory, polygons, count, sum_us, worst_us, worst_at, late, most, lost, sprites, other, unpacked;
+    uint32_t magic, pal, done, status, pictures, memory, polygons, count, sum_us, worst_us, worst_at, late, most, lost, sprites, other, unpacked, outlines;
 } volatile result __attribute__((aligned(16)));
 
 static uint8_t directory[PACK_SECTOR] __attribute__((aligned(16)));
@@ -213,6 +213,48 @@ __attribute__((used)) void special_shrunk(int x, int y, uint32_t flags, const in
     c[10] = right - 1;
     c[11] = bottom - 1;
 }
+
+/* Moves one end of a line into the numbers that VDP1 can take. Returns 0 when nothing of the line can be seen. */
+static int inside(int *x, int *y, int u, int v)
+{
+    enum { FAR = 1000 };
+    for (int i = 0; i < 2; i++) {
+        int limit = *x < -FAR ? -FAR : *x > FAR ? FAR : *x;
+        if (limit != *x) {
+            if (*x < 0 ? u < -FAR : u > FAR) return 0;
+            *y += (v - *y) * (limit - *x) / (u - *x);
+            *x = limit;
+        }
+        int t = *x; *x = *y; *y = t;                    /* the same for the other direction */
+        t = u; u = v; v = t;
+    }
+    return 1;
+}
+
+/* At 6004ABC: a closed outline, the walls in courses 6 to 11. */
+__attribute__((used)) void special_lines(const uint8_t *p, uint32_t colour)
+{
+    int n = *p++;
+    uint32_t h = hash * 31 + (colour & 255);
+    int16_t corner[64][2];
+    if (n > 64) { result.other++; return; }
+    memcpy(corner, p, 4 * n);
+    for (int i = 0; i < n; i++) h = h * 31 + *(uint32_t *)corner[i];
+    hash = h;
+    result.outlines++;
+    clip();
+    for (int i = 0, k = n - 1; i < n; k = i++) {
+        int x = corner[k][0], y = corner[k][1], u = corner[i][0], v = corner[i][1];
+        if (x < 16 && u < 16 || x > 303 && u > 303 || y < 4 && v < 4 || y > 219 && v > 219) continue;
+        if (!inside(&x, &y, u, v) || !inside(&u, &v, x, y)) continue;
+        volatile uint16_t *c = command();
+        if (!c) return;
+        c[0] = 6;
+        c[2] = 0x4C0;
+        c[3] = 3 << 14 | 0x100 | (colour & 255);
+        c[6] = x; c[7] = y; c[8] = u; c[9] = v;
+    }
+}
 __attribute__((used)) void special_sprite(int x, int y, uint32_t flags, const int16_t *art) { special_shrunk(x, y, flags, art, 256, 256); }
 __attribute__((used)) void special_other(void) { result.other++; }
 void special_end(void) { report(); }
@@ -226,6 +268,7 @@ void special_end(void) { report(); }
 KEEP(special_wait, "mov r2,r4\n", "");
 KEEP(special_sprite, "mov r4,r7\nmov r1,r4\nmov r2,r5\nmov r3,r6\n", "");
 KEEP(special_shrunk, "mov.l r6,@-r15\nmov.l r5,@-r15\nmov r4,r7\nmov r1,r4\nmov r2,r5\nmov r3,r6\n", "add #8,r15\n");
+KEEP(special_lines, "mov r1,r4\nmov r13,r5\n", "");
 KEEP(special_other, "", "");
 
 static void jump(uint32_t from, void (*to)(void))       /* mov.l to,r0; jmp @r0 */
@@ -246,8 +289,8 @@ static void patch(void)
     jump(0x6001232, special_wait_entry);
     jump(0x6001380, special_sprite_entry);
     jump(0x6001F18, special_shrunk_entry);
-    jump(0x6004A82, special_other_entry);               /* dots and lines: no course has them in the runs so far */
-    jump(0x6004ABC, special_other_entry);
+    jump(0x6004A82, special_other_entry);               /* dots: no course has them in the runs so far */
+    jump(0x6004ABC, special_lines_entry);
     jump(0x6001164, special_end);
     *(uint16_t *)0x6004BA0 = *(uint16_t *)0x6006172 = *(uint16_t *)0x60065E8 = 9;       /* waits for the other processors */
     for (uint32_t *p = (uint32_t *)0x6001000; p < (uint32_t *)0x6008000; p++) {
