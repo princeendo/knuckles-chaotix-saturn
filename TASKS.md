@@ -72,7 +72,7 @@ How to read this list:
 
 ## G. Around the stages
 
-- [ ] G1. Boot, SEGA screen, title and attract demos. Steps in docs/front.md. All run on the host, and the SEGA screen and both demos are exact there. None on the Saturn yet. The demos are also a free test: they must play out the same.
+- [ ] G1. Boot, SEGA screen, title and attract demos. Steps in docs/front.md. All run on the host, and the SEGA screen and all five demos are exact there. None on the Saturn yet. The demos are also a free test: they must play out the same.
 - [ ] G2. Menus: title menu, options, save slots, training stage choice, sound test.
 - [ ] G3. Player select, mode 0x48. How a partner is picked **?**
 - [ ] G4. World Entrance, zone 7, with 2 object kinds. How it picks the next stage and time of day **?**

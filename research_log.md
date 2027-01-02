@@ -621,3 +621,5 @@ Regression with the small pages: `--boss`, `--bonus` and `--ring` for zones 0 to
 **Both demos exact, 2027-01-02 (G1):** the original recorded from power on without a button, 8,900 frames. The translated game, also from power on, plays two SEGA screens, demo 1 (zone 3 act 2) and demo 2 (zone 0 act 3): 4,987 of 4,987 passes equal. The memory was taken over four times, at the first pass of each part, because loading takes another time there. Not compared on the SEGA screen: the counts of fields and pictures, as the original is late with the large logo. `python3 tools/starts.py demos`.
 
 Mode 40 needed the instruction `movep`, mode 30 a third way to wait for a frame. With both in tools/m68c.py and 8 more routines all ten modes run on the host.
+
+**All five demos exact, 2027-01-02 (G1):** there are five, not two. Recorded 23,000 frames from power on: 3-2, 0-3, 6-3, 2-1 and 4-1 and the SEGA screens before them, 12,869 of 12,869 passes equal, memory taken over 11 times at the first pass of a part. Zone 6, where a new game begins, had not been compared before.

@@ -10,7 +10,7 @@ Plan for G1 to G6. The original's own code runs translated here too, like the st
 |---|---|---|
 | 0x00 SEGA screen | 0x08 title | after 339 passes, earlier with Start |
 | 0x08 title | 0x38 demo | after 1,399 passes without a button |
-| 0x38 demo, zone 3 act 2, then zone 0 act 3 | 0x00 | after 2,311 passes, or Start |
+| 0x38 demo: 3-2, 0-3, 6-3, 2-1, 4-1 in turn (zone-act) | 0x00 | after 2,311 passes, or Start |
 | 0x08 title | 0x60 save slots | its first entry with Start |
 | 0x08 title | 0x68 training stage choice | another entry |
 | 0x08 title | 0x40, sound test, then back to the title | another entry |
@@ -25,7 +25,7 @@ Mode 0x40 has the sound test. Mode 0x30, the developers' stage select, runs too.
 ## Steps
 
 1. [x] All modes run on the host without a missing routine.
-2. [ ] Compare with recordings of the original: SEGA screen, title, a demo, each menu, credits. Memory first, then pictures. A demo must play out the same. **Done:** two SEGA screens and both demos, 4,987 of 4,987 passes equal from power on (`python3 tools/starts.py demos`). The title, which shows its introduction in between, is not compared.
+2. [ ] Compare with recordings of the original: SEGA screen, title, a demo, each menu, credits. Memory first, then pictures. A demo must play out the same. **Done:** six SEGA screens and all five demos between them, 12,869 of 12,869 passes equal from power on (`python3 tools/starts.py demos`). The title, which shows its introduction in between, is not compared.
 3. [ ] What the host's list says must fit: a block of code, data pages and pictures for the front, loaded like a zone.
 4. [ ] `game_keep` lets the modes through, and `saturn/play` loads the front, a demo's zone, and zone 6.
 5. [ ] On the Saturn from the SEGA screen to a stage and back to the title, in two emulators, memory equal to the host's.

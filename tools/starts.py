@@ -4,7 +4,7 @@
 Usage: python3 tools/starts.py [zone-and-act ...] [end] [demos]    e.g. 01 52; everything without arguments. Needs what tools/tours.py needs.
 "end" compares the end of zone 0 act 1, its results and the start of the World Entrance after it. Made-up buttons play the act on the host up to
 shortly before its end, and that memory is put into the original (needs build/act-01).
-"demos" compares two SEGA screens and both demos after them from power on, without a button pressed. The title between them is not compared.
+"demos" compares the five demos and the SEGA screens before them from power on, without a button pressed. The title between them is not compared.
 Routines that are missing are added to build/m68c.seeds, the code is translated again, and the stage is tried once more.
 Not compared: the first part of a title card, whose length depends on how fast the original loads."""
 import os
@@ -53,7 +53,7 @@ def demos():
     """Whole passes of the SEGA screen, of a title card's second part and of a stage."""
     out = ROOT/'build/demos/card.bin'
     if not out.exists():
-        subprocess.run(['sh', 'tools/trace.sh', 'ju', 'tests/stand.txt', 'demos', '8900'], cwd=ROOT, env=dict(os.environ, DUMP='10,8900'), check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(['sh', 'tools/trace.sh', 'ju', 'tests/stand.txt', 'demos', '23000'], cwd=ROOT, env=dict(os.environ, DUMP='10,23000'), check=True, stdout=subprocess.DEVNULL)
         data = (out.parent/'ram.bin').read_bytes()
         def wanted(r):
             mode, handler = r[0xDFDE:0xDFE0], int.from_bytes(r[0xC032:0xC036], 'big')

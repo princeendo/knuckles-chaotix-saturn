@@ -206,6 +206,8 @@ void game_frame(void) {
         unsigned now = get16(ram+0xdfde) << 16 | get16(ram+0xdff2) << 8 | get16(ram+0xdff4);
         if (now != stage) printf("frame %u: mode %02x zone %u act %u\n",frames,now>>16,now>>8&255,now&255);
         stage = now;
+        if (getenv("HANDLERS") && handler != was) printf("frame %u: handler %x\n",frames,handler);
+        before = handler;
         if (!log && getenv("LOG")) log = fopen(getenv("LOG"),"wb");
         if (frames && !(frames & 63)) crc = crc_more(crc,ram+STACK,65536-STACK);
         if (frames == roam_frames || game_lost_count) { if (log) { u8 c[4] = {crc>>24,crc>>16,crc>>8,crc}; fwrite(c,4,1,log); fclose(log); } longjmp(boot_end,1); }
@@ -214,7 +216,7 @@ void game_frame(void) {
         if (log) fwrite(game_held,2,1,log);
         frames++; return;
     }
-    if (++frames > 12000) longjmp(boot_end,1);
+    if (++frames > 24000) longjmp(boot_end,1);
     before = handler;
     if (handler != 0x8836d2) compare(handler,was);
 }
